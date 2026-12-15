@@ -50,7 +50,6 @@
         <button id="auth-tab-reg" onclick="switchAuthTab('register')" class="py-1.5 rounded-lg text-zinc-400 hover:text-white transition">አዲስ ተመዝገብ</button>
       </div>
 
-      <!-- LOGIN FORM -->
       <form id="member-login-form" onsubmit="handleMemberLogin(event)" class="space-y-3 text-xs">
         <div>
           <label class="text-zinc-400 block mb-1">Gmail</label>
@@ -65,7 +64,6 @@
         </button>
       </form>
 
-      <!-- REGISTER FORM -->
       <form id="member-reg-form" onsubmit="handleMemberRegister(event)" class="hidden space-y-3 text-xs">
         <div>
           <label class="text-zinc-400 block mb-1">ሙሉ ስም</label>
@@ -204,25 +202,35 @@
     <div class="space-y-2">
       <span id="call-badge" class="px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 text-xs font-bold"></span>
       <h2 id="call-target-name" class="text-xl font-bold text-white pt-4"></h2>
-      <p class="text-xs text-zinc-400">በመደወል ላይ...</p>
+      <p id="call-status-text" class="text-xs text-zinc-400">በመደወል ላይ...</p>
+      <video id="call-local-video" autoplay muted playsinline class="hidden w-28 h-28 mx-auto rounded-2xl border border-sky-500/50 object-cover mt-3"></video>
+      <video id="call-remote-video" autoplay playsinline class="hidden w-52 h-36 mx-auto rounded-2xl border border-emerald-500/50 object-cover mt-2"></video>
     </div>
     <button onclick="endCall()" title="ጥሪ ዝጋ" class="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xl font-bold shadow-lg flex items-center justify-center transition">
       ✕
     </button>
   </div>
 
+  <div id="remote-audio-sink" class="hidden"></div>
   <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#0f1b36] border border-sky-500 text-white text-xs px-4 py-2 rounded-full shadow-lg text-center max-w-[90%]"></div>
 </div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+  import { getDatabase, ref, onValue, set, push, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
   const app = initializeApp({
     databaseURL: "https://kora-meeting-549b3-default-rtdb.firebaseio.com"
   });
   const db = getDatabase(app);
   const stateRef = ref(db, "kora_state");
+
+  const RTC_CONFIG = {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" }
+    ]
+  };
 
   const SESSION_KEY = 'kora_member_session_email_v2';
 
@@ -270,6 +278,22 @@
   let myEmail = sessionStorage.getItem(SESSION_KEY) || null;
   let activeDmEmail = null;
 
+  // WebRTC state
+  let localStream = null;
+  let callStream = null;
+  let activeCallPeerId = null;
+  const peerConnections = new Map();
+  const processedSignalIds = new Set();
+  let signalListenerStarted = false;
+
+  function sanitizeKey(s) {
+    return String(s || '').replace(/[.#$/[\]@]/g, '_');
+  }
+
+  function getMyPeerId() {
+    return `user_${sanitizeKey(myEmail || 'guest')}`;
+  }
+
   async function saveState() {
     try {
       await set(stateRef, state);
@@ -289,7 +313,14 @@
     }
     dbInitialized = true;
     syncSystemGates();
-    if (myEmail) renderMemberUI();
+    if (myEmail) {
+      startMemberSignalListener();
+      renderMemberUI();
+      const me = getMe();
+      if (me && me.approved && state.partyOpen && me.inParty) {
+        syncPartyAudioMesh(me);
+      }
+    }
   });
 
   function showToast(msg) {
@@ -392,6 +423,7 @@
     myEmail = email;
     sessionStorage.setItem(SESSION_KEY, email);
     document.getElementById('auth-screen').classList.add('hidden');
+    startMemberSignalListener();
     renderMemberUI();
   };
 
@@ -411,6 +443,7 @@
     myEmail = user.email;
     sessionStorage.setItem(SESSION_KEY, user.email);
     document.getElementById('auth-screen').classList.add('hidden');
+    startMemberSignalListener();
     renderMemberUI();
   };
 
@@ -420,6 +453,7 @@
       me.inParty = false; me.seat = null; me.micOn = false; me.requestedStage = false;
       saveState();
     }
+    cleanupPartyPeers();
     myEmail = null;
     sessionStorage.removeItem(SESSION_KEY);
     document.getElementById('pending-screen').classList.add('hidden');
@@ -428,6 +462,231 @@
 
   function getMe() {
     return state.users.find(u => u.email === myEmail);
+  }
+
+  // --- WEBRTC SIGNALING & AUDIO ---
+  async function sendSignal(toPeerId, payload) {
+    if (!myEmail) return;
+    const myId = getMyPeerId();
+    const targetRef = ref(db, `kora_rtc_signals/${sanitizeKey(toPeerId)}/${sanitizeKey(myId)}`);
+    await push(targetRef, {
+      from: myId,
+      fromEmail: myEmail,
+      to: toPeerId,
+      ts: Date.now(),
+      ...payload
+    });
+  }
+
+  async function ensureLocalMic(enabled = true) {
+    if (localStream) {
+      localStream.getAudioTracks().forEach(t => { t.enabled = enabled; });
+      return localStream;
+    }
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      localStream.getAudioTracks().forEach(t => { t.enabled = enabled; });
+      return localStream;
+    } catch (err) {
+      console.warn('Mic error:', err);
+      if (enabled) showToast('⚠️ ማይክሮፎን ለመጠቀም Allow የሚለውን ይጫኑ');
+      return null;
+    }
+  }
+
+  function cleanupPartyPeers() {
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+    }
+    for (const [peerId, pc] of peerConnections.entries()) {
+      if (peerId !== activeCallPeerId) {
+        pc.close();
+        peerConnections.delete(peerId);
+      }
+    }
+    document.getElementById('remote-audio-sink').innerHTML = '';
+  }
+
+  function getOrCreatePeerConnection(remoteId, mode = 'stage') {
+    if (peerConnections.has(remoteId)) return peerConnections.get(remoteId);
+    const pc = new RTCPeerConnection(RTC_CONFIG);
+
+    const me = getMe();
+    const shouldSendMic = mode === 'call' || Boolean(me && me.seat && me.micOn);
+    if (localStream && shouldSendMic) {
+      localStream.getAudioTracks().forEach(track => {
+        if (!pc.getSenders().some(s => s.track === track)) {
+          pc.addTrack(track, localStream);
+        }
+      });
+    }
+
+    pc.ontrack = (event) => {
+      const stream = event.streams && event.streams[0];
+      if (!stream) return;
+
+      if (mode === 'call' && event.track.kind === 'video') {
+        const rv = document.getElementById('call-remote-video');
+        rv.srcObject = stream;
+        rv.classList.remove('hidden');
+        rv.play().catch(() => {});
+        return;
+      }
+
+      let audioEl = document.getElementById(`audio_${sanitizeKey(remoteId)}`);
+      if (!audioEl) {
+        audioEl = document.createElement('audio');
+        audioEl.id = `audio_${sanitizeKey(remoteId)}`;
+        audioEl.autoplay = true;
+        audioEl.playsInline = true;
+        document.getElementById('remote-audio-sink').appendChild(audioEl);
+      }
+      audioEl.srcObject = stream;
+      audioEl.play().catch(() => {});
+    };
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        sendSignal(remoteId, {
+          type: 'candidate',
+          mode,
+          candidate: event.candidate.toJSON()
+        });
+      }
+    };
+
+    peerConnections.set(remoteId, pc);
+    return pc;
+  }
+
+  async function createAndSendOffer(remoteId, pc, mode = 'stage', callType = 'audio') {
+    const offer = await pc.createOffer({
+      offerToReceiveAudio: true,
+      offerToReceiveVideo: mode === 'call' && callType === 'video'
+    });
+    await pc.setLocalDescription(offer);
+    await sendSignal(remoteId, {
+      type: 'offer',
+      mode,
+      callType,
+      sdp: pc.localDescription
+    });
+  }
+
+  async function syncPartyAudioMesh(me) {
+    if (!me || !me.inParty || !state.partyOpen) return;
+    if (me.seat && me.micOn) {
+      await ensureLocalMic(true);
+    } else if (localStream) {
+      localStream.getAudioTracks().forEach(t => { t.enabled = false; });
+    }
+
+    const targets = [];
+    (state.admins || []).forEach(adm => targets.push(`admin_${sanitizeKey(adm.id)}`));
+    state.users.forEach(u => {
+      if (u.inParty && u.approved && u.email !== myEmail) {
+        targets.push(`user_${sanitizeKey(u.email)}`);
+      }
+    });
+
+    const myId = getMyPeerId();
+    for (const remoteId of targets) {
+      const pc = getOrCreatePeerConnection(remoteId, 'stage');
+      if (localStream && me.seat && me.micOn) {
+        localStream.getAudioTracks().forEach(track => {
+          const already = pc.getSenders().some(s => s.track && s.track.kind === 'audio');
+          if (!already) pc.addTrack(track, localStream);
+        });
+      }
+      if (!pc.localDescription && myId.localeCompare(remoteId) < 0) {
+        await createAndSendOffer(remoteId, pc, 'stage');
+      }
+    }
+  }
+
+  function startMemberSignalListener() {
+    if (signalListenerStarted || !myEmail) return;
+    signalListenerStarted = true;
+    const myInboxRef = ref(db, `kora_rtc_signals/${sanitizeKey(getMyPeerId())}`);
+
+    onValue(myInboxRef, async (snapshot) => {
+      const senders = snapshot.val();
+      if (!senders || typeof senders !== 'object') return;
+
+      for (const [senderKey, msgsObj] of Object.entries(senders)) {
+        if (!msgsObj || typeof msgsObj !== 'object') continue;
+        for (const [msgId, data] of Object.entries(msgsObj)) {
+          const uniqueKey = `${senderKey}_${msgId}`;
+          if (processedSignalIds.has(uniqueKey) || !data) continue;
+          processedSignalIds.add(uniqueKey);
+
+          const remoteId = data.from || senderKey;
+          const mode = data.mode || 'stage';
+
+          if (data.type === 'call-end') {
+            endCall(false);
+            remove(ref(db, `kora_rtc_signals/${sanitizeKey(getMyPeerId())}/${senderKey}/${msgId}`)).catch(() => {});
+            continue;
+          }
+
+          const pc = getOrCreatePeerConnection(remoteId, mode);
+
+          try {
+            if (data.type === 'offer' && data.sdp) {
+              if (mode === 'call') {
+                activeCallPeerId = remoteId;
+                const isVideo = data.callType === 'video';
+                callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
+                callStream.getTracks().forEach(t => pc.addTrack(t, callStream));
+                if (isVideo) {
+                  const lv = document.getElementById('call-local-video');
+                  lv.srcObject = callStream;
+                  lv.classList.remove('hidden');
+                }
+                const caller = state.users.find(u => u.email === data.fromEmail);
+                document.getElementById('call-badge').textContent = isVideo ? '📹 የቪዲዮ ጥሪ' : '📞 የድምጽ ጥሪ';
+                document.getElementById('call-target-name').textContent = caller ? caller.name : (data.fromEmail || 'አባል');
+                document.getElementById('call-status-text').textContent = 'ተገናኝቷል (Live)';
+                document.getElementById('call-modal').classList.remove('hidden');
+              } else {
+                const me = getMe();
+                if (me && me.seat && me.micOn) {
+                  const s = await ensureLocalMic(true);
+                  if (s) s.getAudioTracks().forEach(t => {
+                    if (!pc.getSenders().some(snd => snd.track === t)) pc.addTrack(t, s);
+                  });
+                }
+              }
+
+              await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              await sendSignal(remoteId, {
+                type: 'answer',
+                mode,
+                sdp: pc.localDescription
+              });
+            } else if (data.type === 'answer' && data.sdp) {
+              if (pc.signalingState === 'have-local-offer') {
+                await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+              }
+              if (mode === 'call') {
+                document.getElementById('call-status-text').textContent = 'ተገናኝቷል (Live)';
+              }
+            } else if (data.type === 'candidate' && data.candidate) {
+              if (pc.remoteDescription) {
+                await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+              }
+            }
+          } catch (err) {
+            console.error('Member RTC signal error:', err);
+          }
+
+          remove(ref(db, `kora_rtc_signals/${sanitizeKey(getMyPeerId())}/${senderKey}/${msgId}`)).catch(() => {});
+        }
+      }
+    });
   }
 
   function renderMemberUI() {
@@ -446,6 +705,7 @@
 
     if (!state.partyOpen && me.inParty) {
       me.inParty = false; me.seat = null; me.micOn = false; me.requestedStage = false;
+      cleanupPartyPeers();
       saveState();
     }
 
@@ -464,6 +724,7 @@
       partyView.classList.remove('hidden');
       partyView.classList.add('flex');
       renderPartyRoom(me);
+      syncPartyAudioMesh(me);
     } else {
       partyView.classList.add('hidden');
       partyView.classList.remove('flex');
@@ -473,23 +734,27 @@
     }
   }
 
-  window.joinActiveParty = function() {
+  window.joinActiveParty = async function() {
     const me = getMe();
     if (!state.partyOpen) return;
     me.inParty = true;
     state.messages.push({ sender: 'System', text: `👋 ${me.name} ወደ ፓርቲው ገብቷል።`, isSystem: true });
-    saveState();
+    await saveState();
     renderMemberUI();
+    syncPartyAudioMesh(me);
   };
 
   window.leavePartyRoom = function() {
     const me = getMe();
-    me.inParty = false; me.seat = null; me.micOn = false; me.requestedStage = false;
-    saveState();
+    if (me) {
+      me.inParty = false; me.seat = null; me.micOn = false; me.requestedStage = false;
+      saveState();
+    }
+    cleanupPartyPeers();
     renderMemberUI();
   };
 
-  window.takeUnlockedSeat = function(seatNum) {
+  window.takeUnlockedSeat = async function(seatNum) {
     const me = getMe();
     if (!me || !me.inParty) return;
     if ((state.lockedSeats || []).includes(seatNum)) {
@@ -500,12 +765,14 @@
       showToast('ይህ ወንበር ተይዟል');
       return;
     }
+    await ensureLocalMic(true);
     me.seat = seatNum;
     me.micOn = true;
     me.requestedStage = false;
     state.messages.push({ sender: 'System', text: `🪑 ${me.name} ወደ ክፍት ወንበር #${seatNum} ገብቷል።`, isSystem: true });
-    saveState();
+    await saveState();
     renderMemberUI();
+    syncPartyAudioMesh(me);
   };
 
   window.requestStageSeat = function() {
@@ -520,19 +787,28 @@
   window.leaveStageSeat = function() {
     const me = getMe();
     me.seat = null; me.micOn = false; me.requestedStage = false;
+    if (localStream) localStream.getAudioTracks().forEach(t => { t.enabled = false; });
     saveState();
     renderMemberUI();
   };
 
-  window.toggleMyMic = function() {
+  window.toggleMyMic = async function() {
     const me = getMe();
     if (!me.seat) {
-      showToast('መጀመሪያ Admin ወደ መድረክ ወንበር እንዲያስገባዎት ይጠይቁ');
+      showToast('መጀመሪያ ወንበር ይያዙ ወይም Admin ወደ መድረክ እንዲያስገባዎት ይጠይቁ');
       return;
     }
-    me.micOn = !me.micOn;
-    saveState();
+    const nextMic = !me.micOn;
+    if (nextMic) {
+      const s = await ensureLocalMic(true);
+      if (!s) return;
+    } else if (localStream) {
+      localStream.getAudioTracks().forEach(t => { t.enabled = false; });
+    }
+    me.micOn = nextMic;
+    await saveState();
     renderMemberUI();
+    syncPartyAudioMesh(me);
   };
 
   function renderPartyRoom(me) {
@@ -702,14 +978,48 @@
     startCall(type);
   };
 
-  window.startCall = function(type) {
+  window.startCall = async function(type) {
+    if (!activeDmEmail) return;
     const peer = state.users.find(u => u.email === activeDmEmail);
+    const remoteId = `user_${sanitizeKey(activeDmEmail)}`;
+    activeCallPeerId = remoteId;
+
     document.getElementById('call-badge').textContent = type === 'video' ? '📹 የቪዲዮ ጥሪ' : '📞 የድምጽ ጥሪ';
-    document.getElementById('call-target-name').textContent = peer ? peer.name : '';
+    document.getElementById('call-target-name').textContent = peer ? peer.name : activeDmEmail;
+    document.getElementById('call-status-text').textContent = 'በመደወል ላይ...';
     document.getElementById('call-modal').classList.remove('hidden');
+
+    try {
+      callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
+      if (type === 'video') {
+        const lv = document.getElementById('call-local-video');
+        lv.srcObject = callStream;
+        lv.classList.remove('hidden');
+      }
+      const pc = getOrCreatePeerConnection(remoteId, 'call');
+      callStream.getTracks().forEach(t => pc.addTrack(t, callStream));
+      await createAndSendOffer(remoteId, pc, 'call', type);
+    } catch (err) {
+      console.error('Call error:', err);
+      showToast('⚠️ የማይክሮፎን/ካሜራ ፈቃድ ይስጡ');
+    }
   };
 
-  window.endCall = function() {
+  window.endCall = function(notifyPeer = true) {
+    if (notifyPeer && activeCallPeerId) {
+      sendSignal(activeCallPeerId, { type: 'call-end', mode: 'call' }).catch(() => {});
+    }
+    if (activeCallPeerId && peerConnections.has(activeCallPeerId)) {
+      peerConnections.get(activeCallPeerId).close();
+      peerConnections.delete(activeCallPeerId);
+    }
+    if (callStream) {
+      callStream.getTracks().forEach(t => t.stop());
+      callStream = null;
+    }
+    activeCallPeerId = null;
+    document.getElementById('call-local-video').classList.add('hidden');
+    document.getElementById('call-remote-video').classList.add('hidden');
     document.getElementById('call-modal').classList.add('hidden');
   };
 </script>

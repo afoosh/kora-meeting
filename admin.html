@@ -55,7 +55,7 @@
           <h2 id="admin-display-name" class="text-xs font-extrabold text-white">ዋና ባለቤት (Owner)</h2>
           <span id="admin-role-pill" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">OWNER</span>
         </div>
-        <p class="text-[10px] text-sky-400">KORA MEETING • LIVE</p>
+        <p class="text-[10px] text-sky-400">KORA MEETING • LIVE VOICE</p>
       </div>
     </div>
 
@@ -74,6 +74,10 @@
   <div class="px-3 py-2 bg-[#0c1428] border-b border-sky-900/50 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
     <button id="party-toggle-btn" onclick="togglePartyOpen()" class="px-2.5 py-1.5 rounded-full font-bold transition">
       🔒 ፓርቲ ክፈት
+    </button>
+
+    <button id="admin-voice-btn" onclick="toggleAdminStageVoice()" class="px-2.5 py-1.5 rounded-full font-bold bg-sky-950 border border-sky-600/50 text-sky-300 hover:bg-sky-900 transition" title="በፓርቲው ለሁሉም መናገር / ማዳመጥ">
+      🎙️ ድምጽ ክፈት
     </button>
 
     <button id="rec-toggle-btn" onclick="toggleAudioRecording()" class="px-2.5 py-1.5 rounded-full font-bold bg-zinc-800 border border-zinc-700 text-zinc-300 hover:border-rose-500 transition">
@@ -151,7 +155,6 @@
       </div>
 
       <div class="flex-1 overflow-y-auto space-y-3 pr-1">
-        <!-- A. ADD ADMIN BY PIN -->
         <div id="owner-add-admin-box" class="bg-[#080e1c] p-3 rounded-xl border border-amber-500/40 space-y-2.5">
           <span class="font-bold text-amber-300 block">👑 አዲስ Admin በ PIN ጨምር እና የሥራ ድርሻ ስጥ</span>
           <div class="grid grid-cols-2 gap-1.5">
@@ -186,13 +189,11 @@
           <div id="pin-admins-list" class="space-y-1.5 pt-1"></div>
         </div>
 
-        <!-- B. MEMBER APPROVAL QUEUE -->
         <div id="member-approval-section" class="bg-[#080e1c] p-3 rounded-xl border border-sky-500/40 space-y-2">
           <span class="font-bold text-sky-300 block">✅ አዲስ አባላትን Approve / Block አድርግ</span>
           <div id="approval-queue-list" class="space-y-1.5"></div>
         </div>
 
-        <!-- C. OWNER PIN CHANGE -->
         <div id="owner-pin-change-box" class="bg-[#080e1c] p-3 rounded-xl border border-zinc-800 space-y-2">
           <span class="font-bold text-zinc-300 block">🔑 የራስዎን (Owner) PIN ቀይር</span>
           <div class="flex gap-1.5">
@@ -215,18 +216,27 @@
     </div>
   </div>
 
+  <div id="remote-audio-sink" class="hidden"></div>
   <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#0f1b36] border border-sky-500 text-white text-xs px-4 py-2 rounded-full shadow-lg text-center max-w-[90%]"></div>
 </div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+  import { getDatabase, ref, onValue, set, push, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
   const app = initializeApp({
     databaseURL: "https://kora-meeting-549b3-default-rtdb.firebaseio.com"
   });
   const db = getDatabase(app);
   const stateRef = ref(db, "kora_state");
+  const signalsRef = ref(db, "kora_rtc_signals");
+
+  const RTC_CONFIG = {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" }
+    ]
+  };
 
   function defaultState() {
     return {
@@ -273,6 +283,13 @@
   let mediaRecorder = null;
   let recordedChunks = [];
 
+  // WebRTC state for Admin stage audio
+  let localStageStream = null;
+  let adminStageMicOn = false;
+  const peerConnections = new Map();
+  const processedSignalIds = new Set();
+  let signalListenerStarted = false;
+
   async function saveState() {
     try {
       await set(stateRef, state);
@@ -293,6 +310,7 @@
     dbInitialized = true;
     if (activeAdminId) {
       renderAll();
+      syncStageVoiceConnections();
       if (!document.getElementById('settings-modal').classList.contains('hidden')) {
         renderPinAdminsList();
         renderApprovalQueue();
@@ -318,7 +336,7 @@
       return;
     }
 
-    let admin = state.admins.find(a => String(a.pin).trim() === pin);
+    const admin = state.admins.find(a => String(a.pin).trim() === pin);
     if (!admin) {
       const statusEl = document.getElementById('pin-status-msg');
       if (statusEl) {
@@ -331,11 +349,14 @@
     activeAdminId = admin.id;
     pinInput.value = '';
     document.getElementById('admin-pin-screen').classList.add('hidden');
+    startSignalListener();
     renderAll();
+    syncStageVoiceConnections();
   };
 
   window.adminLogout = function() {
     if (state.isRecording) stopAndDownloadRecording();
+    stopStageVoice();
     activeAdminId = null;
     document.getElementById('admin-pin-screen').classList.remove('hidden');
   };
@@ -344,6 +365,206 @@
     return state.admins.find(a => a.id === activeAdminId);
   }
 
+  // --- WEBRTC LIVE STAGE AUDIO FOR ADMIN ---
+  function getAdminPeerId() {
+    return `admin_${activeAdminId || 'owner'}`;
+  }
+
+  async function ensureLocalMicForStage() {
+    if (localStageStream) {
+      localStageStream.getAudioTracks().forEach(t => { t.enabled = adminStageMicOn; });
+      return localStageStream;
+    }
+    try {
+      localStageStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      localStageStream.getAudioTracks().forEach(t => { t.enabled = adminStageMicOn; });
+      return localStageStream;
+    } catch (err) {
+      console.warn('Mic access denied/unavailable:', err);
+      showToast('⚠️ የማይክሮፎን ፈቃድ ይስጡ (ድምጽ ለማሰማት)');
+      return null;
+    }
+  }
+
+  window.toggleAdminStageVoice = async function() {
+    if (!state.partyOpen) {
+      showToast('⚠️ መጀመሪያ ፓርቲውን ይክፈቱ');
+      return;
+    }
+    adminStageMicOn = !adminStageMicOn;
+    if (adminStageMicOn) {
+      const stream = await ensureLocalMicForStage();
+      if (!stream) {
+        adminStageMicOn = false;
+        renderAll();
+        return;
+      }
+      for (const [remoteId, pc] of peerConnections.entries()) {
+        stream.getAudioTracks().forEach(track => {
+          const already = pc.getSenders().some(s => s.track && s.track.kind === 'audio');
+          if (!already) pc.addTrack(track, stream);
+        });
+        await createAndSendOffer(remoteId, pc, 'stage');
+      }
+      showToast('🎙️ በፓርቲው ለሁሉም መናገር ጀምረዋል');
+    } else {
+      if (localStageStream) {
+        localStageStream.getAudioTracks().forEach(t => { t.enabled = false; });
+      }
+      showToast('🔇 ማይክሮፎንዎ ተዘግቷል');
+    }
+    renderAll();
+  };
+
+  function stopStageVoice() {
+    adminStageMicOn = false;
+    if (localStageStream) {
+      localStageStream.getTracks().forEach(t => t.stop());
+      localStageStream = null;
+    }
+    for (const pc of peerConnections.values()) {
+      pc.close();
+    }
+    peerConnections.clear();
+    document.getElementById('remote-audio-sink').innerHTML = '';
+  }
+
+  function sanitizeKey(s) {
+    return String(s || '').replace(/[.#$/[\]@]/g, '_');
+  }
+
+  async function sendSignal(toPeerId, payload) {
+    const myId = getAdminPeerId();
+    const targetRef = ref(db, `kora_rtc_signals/${sanitizeKey(toPeerId)}/${sanitizeKey(myId)}`);
+    await push(targetRef, {
+      from: myId,
+      to: toPeerId,
+      ts: Date.now(),
+      ...payload
+    });
+  }
+
+  function getOrCreatePeerConnection(remoteId, mode = 'stage') {
+    if (peerConnections.has(remoteId)) return peerConnections.get(remoteId);
+    const pc = new RTCPeerConnection(RTC_CONFIG);
+
+    if (localStageStream && adminStageMicOn) {
+      localStageStream.getAudioTracks().forEach(track => {
+        pc.addTrack(track, localStageStream);
+      });
+    }
+
+    pc.ontrack = (event) => {
+      const stream = event.streams && event.streams[0];
+      if (!stream) return;
+      let audioEl = document.getElementById(`audio_${sanitizeKey(remoteId)}`);
+      if (!audioEl) {
+        audioEl = document.createElement('audio');
+        audioEl.id = `audio_${sanitizeKey(remoteId)}`;
+        audioEl.autoplay = true;
+        audioEl.playsInline = true;
+        document.getElementById('remote-audio-sink').appendChild(audioEl);
+      }
+      audioEl.srcObject = stream;
+      audioEl.play().catch(() => {});
+    };
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        sendSignal(remoteId, {
+          type: 'candidate',
+          mode,
+          candidate: event.candidate.toJSON()
+        });
+      }
+    };
+
+    peerConnections.set(remoteId, pc);
+    return pc;
+  }
+
+  async function createAndSendOffer(remoteId, pc, mode = 'stage') {
+    const offer = await pc.createOffer({ offerToReceiveAudio: true });
+    await pc.setLocalDescription(offer);
+    await sendSignal(remoteId, {
+      type: 'offer',
+      mode,
+      sdp: pc.localDescription
+    });
+  }
+
+  function syncStageVoiceConnections() {
+    if (!activeAdminId || !state.partyOpen) return;
+    const activeMembers = state.users.filter(u => u.inParty && u.approved);
+    activeMembers.forEach(async (u) => {
+      const remoteId = `user_${sanitizeKey(u.email)}`;
+      if (!peerConnections.has(remoteId)) {
+        const pc = getOrCreatePeerConnection(remoteId, 'stage');
+        if (getAdminPeerId().localeCompare(remoteId) < 0) {
+          await createAndSendOffer(remoteId, pc, 'stage');
+        }
+      }
+    });
+  }
+
+  function startSignalListener() {
+    if (signalListenerStarted || !activeAdminId) return;
+    signalListenerStarted = true;
+    const myInboxRef = ref(db, `kora_rtc_signals/${sanitizeKey(getAdminPeerId())}`);
+
+    onValue(myInboxRef, async (snapshot) => {
+      const senders = snapshot.val();
+      if (!senders || typeof senders !== 'object') return;
+
+      for (const [senderKey, msgsObj] of Object.entries(senders)) {
+        if (!msgsObj || typeof msgsObj !== 'object') continue;
+        for (const [msgId, data] of Object.entries(msgsObj)) {
+          const uniqueKey = `${senderKey}_${msgId}`;
+          if (processedSignalIds.has(uniqueKey) || !data) continue;
+          processedSignalIds.add(uniqueKey);
+
+          const remoteId = data.from || senderKey;
+          const pc = getOrCreatePeerConnection(remoteId, data.mode || 'stage');
+
+          try {
+            if (data.type === 'offer' && data.sdp) {
+              await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+              if (!localStageStream) {
+                try {
+                  localStageStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                  localStageStream.getAudioTracks().forEach(t => { t.enabled = adminStageMicOn; });
+                  if (adminStageMicOn) {
+                    localStageStream.getAudioTracks().forEach(track => pc.addTrack(track, localStageStream));
+                  }
+                } catch (_) {}
+              }
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              await sendSignal(remoteId, {
+                type: 'answer',
+                mode: data.mode || 'stage',
+                sdp: pc.localDescription
+              });
+            } else if (data.type === 'answer' && data.sdp) {
+              if (pc.signalingState === 'have-local-offer') {
+                await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+              }
+            } else if (data.type === 'candidate' && data.candidate) {
+              if (pc.remoteDescription) {
+                await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+              }
+            }
+          } catch (err) {
+            console.error('Signal error:', err);
+          }
+
+          remove(ref(db, `kora_rtc_signals/${sanitizeKey(getAdminPeerId())}/${senderKey}/${msgId}`)).catch(() => {});
+        }
+      }
+    });
+  }
+
+  // --- RECORDING WITH MIXED AUDIO ---
   window.toggleMaintenanceMode = function() {
     const adm = getActiveAdmin();
     if (!adm || !adm.isOwner) {
@@ -367,9 +588,31 @@
 
     if (!state.isRecording) {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioCtx();
+        const dest = audioCtx.createMediaStreamDestination();
+        let hasAnyTrack = false;
+
+        try {
+          const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const micSrc = audioCtx.createMediaStreamSource(micStream);
+          micSrc.connect(dest);
+          hasAnyTrack = true;
+        } catch (_) {}
+
+        document.querySelectorAll('#remote-audio-sink audio').forEach(el => {
+          if (el.srcObject) {
+            try {
+              const remSrc = audioCtx.createMediaStreamSource(el.srcObject);
+              remSrc.connect(dest);
+              hasAnyTrack = true;
+            } catch (_) {}
+          }
+        });
+
+        const recordStream = hasAnyTrack ? dest.stream : await navigator.mediaDevices.getUserMedia({ audio: true });
         recordedChunks = [];
-        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder = new MediaRecorder(recordStream);
 
         mediaRecorder.ondataavailable = (ev) => {
           if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
@@ -378,7 +621,8 @@
         mediaRecorder.onstop = () => {
           const blob = new Blob(recordedChunks, { type: 'audio/webm' });
           triggerAutomaticDownload(blob);
-          stream.getTracks().forEach(t => t.stop());
+          recordStream.getTracks().forEach(t => t.stop());
+          audioCtx.close().catch(() => {});
         };
 
         mediaRecorder.start();
@@ -389,7 +633,6 @@
         showToast('⏺️ ድምጽ መቅዳት ተጀምሯል — ሲያቆሙ ቀጥታ Download ይሆናል');
       } catch (err) {
         state.isRecording = true;
-        window._fallbackRecStart = Date.now();
         saveState();
         renderAll();
         showToast('⏺️ ቀረጻ ተጀምሯል (ሲያቆሙ ፋይሉ ቀጥታ Download ይሆናል)');
@@ -458,12 +701,14 @@
       state.users.forEach(u => {
         u.inParty = false; u.seat = null; u.micOn = false; u.requestedStage = false;
       });
+      stopStageVoice();
       state.messages.push({ sender: 'System', text: '🔒 ፓርቲው በአስተዳዳሪ ተዘግቷል።', isSystem: true });
     } else {
       state.messages.push({ sender: 'System', text: '🟢 ፓርቲው ተከፍቷል! አባላት Join ማለት ይችላሉ።', isSystem: true });
     }
     saveState();
     renderAll();
+    if (state.partyOpen) syncStageVoiceConnections();
   };
 
   window.changeSeatCount = function(delta) {
@@ -529,6 +774,15 @@
     document.getElementById('admin-role-pill').textContent = adm.isOwner ? 'OWNER' : 'ADMIN';
     document.getElementById('role-crown-icon').textContent = adm.isOwner ? '👑' : '🛡️';
     document.getElementById('owner-seat-controls').style.display = adm.isOwner ? 'flex' : 'none';
+
+    const vBtn = document.getElementById('admin-voice-btn');
+    if (adminStageMicOn) {
+      vBtn.textContent = '🎙️ ድምጽ ክፍት';
+      vBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-emerald-600 text-white animate-pulse';
+    } else {
+      vBtn.textContent = '🔇 ድምጽ ዝግ';
+      vBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-sky-950 border border-sky-600/50 text-sky-300';
+    }
 
     const pBtn = document.getElementById('party-toggle-btn');
     if (state.partyOpen) {
@@ -624,7 +878,7 @@
         </div>
         <div class="flex gap-1.5">
           <button onclick="approveStageRequest('${u.email}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px]">✓ ፍቀድ</button>
-          <button onclick="declineStageRequest('${u.email}')" class="px-2 py-1 rounded-lg bg-rose-600/30 text-rose-300 text-[11px]">✕</button>
+          <button onclick="declineStageRequest('${u.email}')" class="px-2.5 py-1 rounded-lg bg-rose-600/30 text-rose-300 text-[11px]">✕</button>
         </div>
       </div>
     `).join('');
