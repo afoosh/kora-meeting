@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="am" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KORA MEETING</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Ethiopic:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Noto Sans Ethiopic', 'Inter', sans-serif; background:#03050a; color:#f4f4f5; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      70% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+    .speaking-ring::before {
+      content:''; position:absolute; inset:-4px; border-radius:9999px;
+      border:2.5px solid #0ea5e9; animation:pulse-ring 1.6s infinite; pointer-events:none;
+    }
+    ::-webkit-scrollbar { width:4px; }
+    ::-webkit-scrollbar-thumb { background:#1e293b; border-radius:9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center bg-[#03050a]">
+<div class="w-full max-w-md min-h-screen bg-[#080d1a] flex flex-col border-x border-sky-950/60 shadow-2xl relative">
+
+  <!-- MAINTENANCE SCREEN -->
+  <div id="maintenance-screen" class="hidden fixed inset-0 z-50 bg-[#050811] flex items-center justify-center p-6 text-center">
+    <div class="w-full max-w-sm bg-[#0b1222] border border-amber-500/40 rounded-3xl p-7 space-y-4 shadow-2xl">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-3xl animate-pulse">🛠️</div>
+      <h1 class="text-base font-extrabold text-white">KORA MEETING</h1>
+      <p class="text-sm font-bold text-amber-400">አፑ በጥገና (Maintenance) ላይ ነው</p>
+      <p class="text-xs text-zinc-300 leading-relaxed">
+        ይቅርታ! ሲስተሙ በአሁኑ ሰዓት <strong>Maintenance ላይ ነው</strong>። ጥገናው ሲጠናቀቅ ወዲያውኑ ይከፈታል።
+      </p>
+    </div>
+  </div>
+
+  <!-- SCREEN 1: MEMBER GMAIL + STRONG PASSWORD LOGIN / REGISTER -->
+  <div id="auth-screen" class="fixed inset-0 z-40 bg-[#050811] flex items-center justify-center p-5 overflow-y-auto">
+    <div class="w-full max-w-sm bg-[#0b1222] border border-sky-800/60 rounded-3xl p-6 space-y-4 shadow-2xl">
+      <div class="text-center space-y-1">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-sky-500/20 to-cyan-500/20 border border-sky-400/50 flex items-center justify-center text-3xl">🎧</div>
+        <h1 class="text-base font-extrabold text-white tracking-wide">KORA MEETING</h1>
+        <p class="text-[11px] text-sky-400">Connect • Talk • Share • Grow</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1 bg-[#060a14] p-1 rounded-xl border border-sky-950 text-xs font-bold">
+        <button id="auth-tab-login" onclick="switchAuthTab('login')" class="py-1.5 rounded-lg bg-sky-600 text-white transition">ግባ (Login)</button>
+        <button id="auth-tab-reg" onclick="switchAuthTab('register')" class="py-1.5 rounded-lg text-zinc-400 hover:text-white transition">አዲስ ተመዝገብ</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="member-login-form" onsubmit="handleMemberLogin(event)" class="space-y-3 text-xs">
+        <div>
+          <label class="text-zinc-400 block mb-1">Gmail</label>
+          <input id="login-email" type="email" required placeholder="yourname@gmail.com" class="w-full bg-[#060a14] border border-sky-900/70 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-sky-400" />
+        </div>
+        <div>
+          <label class="text-zinc-400 block mb-1">Password</label>
+          <input id="login-pass" type="password" required placeholder="የይለፍ ቃልዎን ያስገቡ..." class="w-full bg-[#060a14] border border-sky-900/70 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-sky-400" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold shadow-lg shadow-sky-600/20 transition">
+          በ Gmail እና Password ግባ ›
+        </button>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="member-reg-form" onsubmit="handleMemberRegister(event)" class="hidden space-y-3 text-xs">
+        <div>
+          <label class="text-zinc-400 block mb-1">ሙሉ ስም</label>
+          <input id="reg-name" type="text" required placeholder="ስምዎን ያስገቡ..." class="w-full bg-[#060a14] border border-sky-900/70 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-400" />
+        </div>
+        <div>
+          <label class="text-zinc-400 block mb-1">Gmail</label>
+          <input id="reg-email" type="email" required placeholder="yourname@gmail.com" class="w-full bg-[#060a14] border border-sky-900/70 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-400" />
+        </div>
+        <div>
+          <label class="text-zinc-400 block mb-1">Strong Password</label>
+          <input id="reg-pass" type="password" oninput="checkPasswordStrength(this.value)" required placeholder="8+ ፊደል፣ A-Z፣ 0-9 እና ምልክት" class="w-full bg-[#060a14] border border-sky-900/70 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-400" />
+          <p id="pass-strength-hint" class="text-[10px] text-zinc-400 mt-1">ቢያንስ 8 ቁምፊ (A-Z, a-z, 0-9, !@#$)</p>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">
+          ተመዝገብ እና Approve ጠብቅ
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- SCREEN 2: PENDING APPROVAL SCREEN -->
+  <div id="pending-screen" class="hidden fixed inset-0 z-30 bg-[#050811] flex items-center justify-center p-6 text-center">
+    <div class="w-full max-w-sm bg-[#0b1222] border border-amber-500/40 rounded-3xl p-6 space-y-4">
+      <div class="text-4xl">⏳</div>
+      <h2 class="text-base font-bold text-white">ፈቃድ በመጠባበቅ ላይ</h2>
+      <p class="text-xs text-zinc-300 leading-relaxed">
+        ምዝገባዎ ደርሷል። አስተዳዳሪው <strong>Approve</strong> ሲያደርግዎት በቀጥታ ይከፈትልዎታል። ከዚያ በኋላ ሁልጊዜ በዚሁ <strong>Gmail</strong> እና <strong>Password</strong> ይገባሉ።
+      </p>
+      <button onclick="memberLogout()" class="w-full py-2 rounded-xl bg-zinc-800 text-zinc-300 text-xs font-bold">✕ ውጣ</button>
+    </div>
+  </div>
+
+  <!-- TOP HEADER -->
+  <header class="bg-[#0b1222] border-b border-sky-900/50 px-3.5 py-2.5 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500/25 to-cyan-500/20 border border-sky-500/40 flex items-center justify-center text-base">🎧</span>
+      <div>
+        <h2 class="text-xs font-extrabold text-white tracking-wide">KORA MEETING</h2>
+        <p id="member-header-name" class="text-[10px] text-sky-400 truncate max-w-[190px]"></p>
+      </div>
+    </div>
+    <button onclick="memberLogout()" title="መውጫ" class="w-8 h-8 rounded-full bg-zinc-900 hover:bg-rose-600 border border-zinc-800 text-zinc-300 hover:text-white font-bold text-xs flex items-center justify-center transition">
+      ✕
+    </button>
+  </header>
+
+  <!-- JOIN PARTY BANNER -->
+  <div id="party-join-banner" class="hidden bg-gradient-to-r from-emerald-950 via-sky-950 to-emerald-950 border-b border-emerald-500/50 px-3.5 py-2.5 flex items-center justify-between">
+    <div>
+      <p class="text-xs font-extrabold text-emerald-300">🟢 የኮራ ፓርቲ ተከፍቷል!</p>
+      <p class="text-[10px] text-zinc-300">ለመግባት Join የሚለውን ይንኩ</p>
+    </div>
+    <button onclick="joinActiveParty()" class="px-4 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs shadow-lg shadow-emerald-500/30 animate-bounce">
+      Join
+    </button>
+  </div>
+
+  <!-- VIEW A: CALL & CHAT ONLY -->
+  <div id="chat-call-view" class="flex-1 flex flex-col overflow-hidden">
+    <div id="dm-contacts-view" class="flex-1 overflow-y-auto divide-y divide-sky-950/60"></div>
+
+    <div id="dm-thread-view" class="hidden flex-1 flex-col overflow-hidden">
+      <div class="px-3 py-2.5 bg-[#0b1222] border-b border-sky-900/50 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <button onclick="closeDmThread()" class="w-7 h-7 rounded-full bg-sky-950 text-sky-300 text-xs flex items-center justify-center">←</button>
+          <span id="dm-peer-title" class="text-xs font-bold text-white"></span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="startCall('audio')" class="p-2 rounded-full bg-sky-600/20 text-sky-400 hover:bg-sky-600 hover:text-white text-xs transition">📞</button>
+          <button onclick="startCall('video')" class="p-2 rounded-full bg-cyan-600/20 text-cyan-400 hover:bg-cyan-600 hover:text-white text-xs transition">📹</button>
+          <button onclick="closeDmThread()" title="ዝጋ" class="w-7 h-7 rounded-full bg-zinc-800 hover:bg-rose-600 text-zinc-300 hover:text-white text-xs font-bold flex items-center justify-center transition">✕</button>
+        </div>
+      </div>
+      <div id="dm-messages-list" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+      <form onsubmit="sendDm(event)" class="p-2.5 bg-[#0b1222] border-t border-sky-900/50 flex gap-2">
+        <input id="dm-msg-input" type="text" placeholder="መልዕክት ይጻፉ..." class="flex-1 bg-[#060a14] border border-sky-900 rounded-full px-3.5 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+        <button type="submit" class="px-4 py-2 rounded-full bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">ላክ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- VIEW B: ACTIVE PARTY ROOM -->
+  <div id="party-room-view" class="hidden flex-1 flex-col overflow-hidden">
+    <div class="px-3 py-2 bg-[#0c1428] border-b border-sky-900/50 flex items-center justify-between text-[11px]">
+      <div class="flex items-center gap-2">
+        <span id="rec-indicator" class="hidden text-rose-400 font-bold animate-pulse">⏺️ REC</span>
+        <span id="stage-status-label" class="text-sky-300 font-semibold">በፓርቲው ውስጥ ነዎት</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="request-stage-btn" onclick="requestStageSeat()" class="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-black font-bold transition">
+          🙋 ወደ መድረክ ልግባ
+        </button>
+        <button id="leave-stage-btn" onclick="leaveStageSeat()" class="hidden px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-200 font-bold">
+          ከወንበር ውረድ
+        </button>
+        <button onclick="leavePartyRoom()" title="ከፓርቲ ውጣ" class="w-7 h-7 rounded-full bg-rose-600/20 hover:bg-rose-600 border border-rose-500/40 text-rose-300 hover:text-white font-bold flex items-center justify-center transition">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-3 space-y-3">
+      <div class="bg-[#0c1428] rounded-2xl p-3 border border-sky-900/50">
+        <span class="text-[11px] font-bold text-sky-300 block mb-2 px-1">የመድረክ ተናጋሪዎች</span>
+        <div id="member-seats-grid" class="grid grid-cols-6 gap-2"></div>
+      </div>
+
+      <div class="bg-[#0c1428] rounded-2xl p-3 border border-sky-900/50 space-y-1.5">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-[11px] font-bold text-white">በፓርቲው ውስጥ ያሉ አባላት</span>
+          <span id="member-party-count" class="text-[10px] text-sky-400">0</span>
+        </div>
+        <div id="member-vertical-list" class="space-y-1.5 max-h-44 overflow-y-auto pr-1"></div>
+      </div>
+
+      <div class="bg-[#0c1428] rounded-2xl p-3 border border-sky-900/50 space-y-1.5">
+        <span class="text-[11px] font-bold text-zinc-300 block px-1">የፓርቲ መልዕክቶች</span>
+        <div id="party-chat-feed" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+      </div>
+    </div>
+
+    <div class="bg-[#0b1222] border-t border-sky-900/60 px-3 py-2 flex items-center gap-2">
+      <button id="my-mic-btn" onclick="toggleMyMic()" class="w-9 h-9 rounded-full bg-sky-950 border border-sky-800 flex items-center justify-center text-sm">
+        🔇
+      </button>
+      <form onsubmit="sendPartyChat(event)" class="flex-1 flex gap-1.5">
+        <input id="party-msg-input" type="text" placeholder="መልዕክት ይጻፉ..." class="flex-1 bg-[#060a14] border border-sky-900 rounded-full px-3.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400" />
+        <button type="submit" class="px-3.5 py-1.5 rounded-full bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">ላክ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- CALL OVERLAY -->
+  <div id="call-modal" class="hidden fixed inset-0 z-50 bg-[#050914]/95 flex flex-col items-center justify-between py-14 px-6 text-center">
+    <div class="space-y-2">
+      <span id="call-badge" class="px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 text-xs font-bold"></span>
+      <h2 id="call-target-name" class="text-xl font-bold text-white pt-4"></h2>
+      <p class="text-xs text-zinc-400">በመደወል ላይ...</p>
+    </div>
+    <button onclick="endCall()" title="ጥሪ ዝጋ" class="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xl font-bold shadow-lg flex items-center justify-center transition">
+      ✕
+    </button>
+  </div>
+
+  <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#0f1b36] border border-sky-500 text-white text-xs px-4 py-2 rounded-full shadow-lg text-center max-w-[90%]"></div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const app = initializeApp({
+    databaseURL: "https://kora-meeting-549b3-default-rtdb.firebaseio.com"
+  });
+  const db = getDatabase(app);
+  const stateRef = ref(db, "kora_state");
+
+  const SESSION_KEY = 'kora_member_session_email_v2';
+
+  function defaultState() {
+    return {
+      maintenanceMode: false,
+      partyOpen: false,
+      totalSeats: 12,
+      lockedSeats: [],
+      bgImage: null,
+      isRecording: false,
+      admins: [
+        {
+          id: 'ADM-OWNER',
+          name: 'ዋና ባለቤት (Owner)',
+          pin: '123456',
+          isOwner: true,
+          perms: { party: true, stage: true, approve: true, rec: true }
+        }
+      ],
+      users: [],
+      messages: [
+        { sender: 'System', text: 'የኮራ አስተዳዳሪ ክፍል ዝግጁ ነው።', isSystem: true }
+      ],
+      directMessages: {}
+    };
+  }
+
+  function normalizeState(raw) {
+    const base = defaultState();
+    if (!raw || typeof raw !== 'object') return base;
+    return {
+      ...base,
+      ...raw,
+      lockedSeats: Array.isArray(raw.lockedSeats) ? raw.lockedSeats : [],
+      admins: Array.isArray(raw.admins) && raw.admins.length ? raw.admins : base.admins,
+      users: Array.isArray(raw.users) ? raw.users : [],
+      messages: Array.isArray(raw.messages) ? raw.messages : base.messages,
+      directMessages: raw.directMessages && typeof raw.directMessages === 'object' ? raw.directMessages : {}
+    };
+  }
+
+  let state = defaultState();
+  let dbInitialized = false;
+  let myEmail = sessionStorage.getItem(SESSION_KEY) || null;
+  let activeDmEmail = null;
+
+  async function saveState() {
+    try {
+      await set(stateRef, state);
+    } catch (err) {
+      console.error(err);
+      showToast('⚠️ መረጃ ወደ ሰርቨር መላክ አልተቻለም');
+    }
+  }
+
+  onValue(stateRef, (snapshot) => {
+    const val = snapshot.val();
+    if (!val) {
+      state = defaultState();
+      saveState();
+    } else {
+      state = normalizeState(val);
+    }
+    dbInitialized = true;
+    syncSystemGates();
+    if (myEmail) renderMemberUI();
+  });
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(window._mt);
+    window._mt = setTimeout(() => t.classList.add('hidden'), 2800);
+  }
+
+  function applySharedBackground() {
+    const bg = state.bgImage;
+    if (bg) {
+      document.body.style.backgroundImage = `linear-gradient(rgba(3, 5, 10, 0.72), rgba(3, 5, 10, 0.82)), url("${bg}")`;
+      document.body.style.backgroundSize = 'cover';
+      document.body.style.backgroundPosition = 'center center';
+      document.body.style.backgroundAttachment = 'fixed';
+      document.body.style.backgroundRepeat = 'no-repeat';
+    } else {
+      document.body.style.backgroundImage = '';
+    }
+  }
+
+  function syncSystemGates() {
+    applySharedBackground();
+    const maintScreen = document.getElementById('maintenance-screen');
+    if (state.maintenanceMode) {
+      maintScreen.classList.remove('hidden');
+    } else {
+      maintScreen.classList.add('hidden');
+    }
+  }
+
+  function isStrongPassword(pw) {
+    return pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
+  }
+
+  window.checkPasswordStrength = function(pw) {
+    const hint = document.getElementById('pass-strength-hint');
+    if (isStrongPassword(pw)) {
+      hint.textContent = '✅ ጠንካራ የይለፍ ቃል (Strong Password)';
+      hint.className = 'text-[10px] text-emerald-400 mt-1 font-bold';
+    } else {
+      hint.textContent = '⚠️ ቢያንስ 8 ፊደል፣ A-Z፣ 0-9 እና ምልክት (!@#$) ያስገቡ';
+      hint.className = 'text-[10px] text-amber-400 mt-1';
+    }
+  };
+
+  window.switchAuthTab = function(tab) {
+    const lForm = document.getElementById('member-login-form');
+    const rForm = document.getElementById('member-reg-form');
+    const lTab = document.getElementById('auth-tab-login');
+    const rTab = document.getElementById('auth-tab-reg');
+    if (tab === 'login') {
+      lForm.classList.remove('hidden'); rForm.classList.add('hidden');
+      lTab.className = 'py-1.5 rounded-lg bg-sky-600 text-white transition';
+      rTab.className = 'py-1.5 rounded-lg text-zinc-400 transition';
+    } else {
+      rForm.classList.remove('hidden'); lForm.classList.add('hidden');
+      rTab.className = 'py-1.5 rounded-lg bg-emerald-600 text-white transition';
+      lTab.className = 'py-1.5 rounded-lg text-zinc-400 transition';
+    }
+  };
+
+  window.handleMemberRegister = async function(e) {
+    e.preventDefault();
+    if (!dbInitialized) {
+      showToast('⏳ ከሰርቨር ጋር በመገናኘት ላይ ነው... ትንሽ ይጠብቁ');
+      return;
+    }
+    const name = document.getElementById('reg-name').value.trim();
+    const email = document.getElementById('reg-email').value.trim().toLowerCase();
+    const pass = document.getElementById('reg-pass').value;
+
+    if (!email.endsWith('@gmail.com')) {
+      showToast('⚠️ ትክክለኛ @gmail.com አድራሻ ይጠቀሙ');
+      return;
+    }
+    if (!isStrongPassword(pass)) {
+      showToast('⛔ Strong Password ያስገቡ (8+ ፊደል፣ A-Z፣ 0-9 እና ምልክት)');
+      return;
+    }
+
+    if (state.users.some(u => u.email === email)) {
+      showToast('ይህ Gmail ቀድሞ ተመዝግቧል። በ Login ይግቡ።');
+      switchAuthTab('login');
+      return;
+    }
+
+    state.users.push({
+      email, pass, name,
+      approved: false,
+      inParty: false,
+      seat: null,
+      micOn: false,
+      requestedStage: false
+    });
+    await saveState();
+
+    myEmail = email;
+    sessionStorage.setItem(SESSION_KEY, email);
+    document.getElementById('auth-screen').classList.add('hidden');
+    renderMemberUI();
+  };
+
+  window.handleMemberLogin = function(e) {
+    e.preventDefault();
+    if (!dbInitialized) {
+      showToast('⏳ ከሰርቨር ጋር በመገናኘት ላይ ነው... ትንሽ ይጠብቁ');
+      return;
+    }
+    const email = document.getElementById('login-email').value.trim().toLowerCase();
+    const pass = document.getElementById('login-pass').value;
+    const user = state.users.find(u => u.email === email && u.pass === pass);
+    if (!user) {
+      showToast('⛔ Gmail ወይም Password ትክክል አይደለም!');
+      return;
+    }
+    myEmail = user.email;
+    sessionStorage.setItem(SESSION_KEY, user.email);
+    document.getElementById('auth-screen').classList.add('hidden');
+    renderMemberUI();
+  };
+
+  window.memberLogout = function() {
+    const me = getMe();
+    if (me) {
+      me.inParty = false; me.seat = null; me.micOn = false; me.requestedStage = false;
+      saveState();
+    }
+    myEmail = null;
+    sessionStorage.removeItem(SESSION_KEY);
+    document.getElementById('pending-screen').classList.add('hidden');
+    document.getElementById('auth-screen').classList.remove('hidden');
+  };
+
+  function getMe() {
+    return state.users.find(u => u.email === myEmail);
+  }
+
+  function renderMemberUI() {
+    syncSystemGates();
+    const me = getMe();
+    if (!me) return;
+
+    document.getElementById('auth-screen').classList.add('hidden');
+    document.getElementById('member-header-name').textContent = `${me.name} • ${me.email}`;
+
+    if (!me.approved) {
+      document.getElementById('pending-screen').classList.remove('hidden');
+      return;
+    }
+    document.getElementById('pending-screen').classList.add('hidden');
+
+    if (!state.partyOpen && me.inParty) {
+      me.inParty = false; me.seat = null; me.micOn = false; me.requestedStage = false;
+      saveState();
+    }
+
+    const joinBanner = document.getElementById('party-join-banner');
+    if (state.partyOpen && !me.inParty) {
+      joinBanner.classList.remove('hidden');
+    } else {
+      joinBanner.classList.add('hidden');
+    }
+
+    const chatCallView = document.getElementById('chat-call-view');
+    const partyView = document.getElementById('party-room-view');
+
+    if (state.partyOpen && me.inParty) {
+      chatCallView.classList.add('hidden');
+      partyView.classList.remove('hidden');
+      partyView.classList.add('flex');
+      renderPartyRoom(me);
+    } else {
+      partyView.classList.add('hidden');
+      partyView.classList.remove('flex');
+      chatCallView.classList.remove('hidden');
+      renderDmContacts();
+      if (activeDmEmail) renderDmMessages();
+    }
+  }
+
+  window.joinActiveParty = function() {
+    const me = getMe();
+    if (!state.partyOpen) return;
+    me.inParty = true;
+    state.messages.push({ sender: 'System', text: `👋 ${me.name} ወደ ፓርቲው ገብቷል።`, isSystem: true });
+    saveState();
+    renderMemberUI();
+  };
+
+  window.leavePartyRoom = function() {
+    const me = getMe();
+    me.inParty = false; me.seat = null; me.micOn = false; me.requestedStage = false;
+    saveState();
+    renderMemberUI();
+  };
+
+  window.takeUnlockedSeat = function(seatNum) {
+    const me = getMe();
+    if (!me || !me.inParty) return;
+    if ((state.lockedSeats || []).includes(seatNum)) {
+      showToast(`🔒 ወንበር #${seatNum} ተቆልፏል`);
+      return;
+    }
+    if (state.users.some(u => u.inParty && u.seat === seatNum)) {
+      showToast('ይህ ወንበር ተይዟል');
+      return;
+    }
+    me.seat = seatNum;
+    me.micOn = true;
+    me.requestedStage = false;
+    state.messages.push({ sender: 'System', text: `🪑 ${me.name} ወደ ክፍት ወንበር #${seatNum} ገብቷል።`, isSystem: true });
+    saveState();
+    renderMemberUI();
+  };
+
+  window.requestStageSeat = function() {
+    const me = getMe();
+    if (me.seat) return;
+    me.requestedStage = true;
+    saveState();
+    renderMemberUI();
+    showToast('🙋 ወደ መድረክ ለመግባት ጥያቄዎ ለ Admin ተልኳል');
+  };
+
+  window.leaveStageSeat = function() {
+    const me = getMe();
+    me.seat = null; me.micOn = false; me.requestedStage = false;
+    saveState();
+    renderMemberUI();
+  };
+
+  window.toggleMyMic = function() {
+    const me = getMe();
+    if (!me.seat) {
+      showToast('መጀመሪያ Admin ወደ መድረክ ወንበር እንዲያስገባዎት ይጠይቁ');
+      return;
+    }
+    me.micOn = !me.micOn;
+    saveState();
+    renderMemberUI();
+  };
+
+  function renderPartyRoom(me) {
+    document.getElementById('rec-indicator').classList.toggle('hidden', !state.isRecording);
+
+    const reqBtn = document.getElementById('request-stage-btn');
+    const leaveSeatBtn = document.getElementById('leave-stage-btn');
+    const statusLabel = document.getElementById('stage-status-label');
+
+    if (me.seat) {
+      reqBtn.classList.add('hidden');
+      leaveSeatBtn.classList.remove('hidden');
+      statusLabel.textContent = `ወንበር #${me.seat} ላይ ነዎት`;
+    } else {
+      leaveSeatBtn.classList.add('hidden');
+      reqBtn.classList.remove('hidden');
+      reqBtn.textContent = me.requestedStage ? '⏳ ፈቃድ ተጠይቋል...' : '🙋 ወደ መድረክ ልግባ';
+      reqBtn.disabled = me.requestedStage;
+      statusLabel.textContent = 'በፓርቲው ውስጥ ነዎት';
+    }
+
+    document.getElementById('my-mic-btn').textContent = me.micOn ? '🎙️' : '🔇';
+
+    const grid = document.getElementById('member-seats-grid');
+    grid.innerHTML = '';
+    for (let s = 1; s <= state.totalSeats; s++) {
+      const occ = state.users.find(u => u.inParty && u.seat === s);
+      const cell = document.createElement('div');
+      cell.className = 'flex flex-col items-center';
+      if (occ) {
+        cell.innerHTML = `
+          <div class="relative w-10 h-10 rounded-full bg-sky-900 border-2 border-sky-400 flex items-center justify-center font-bold text-xs text-white ${occ.micOn ? 'speaking-ring' : ''}">
+            ${occ.name.charAt(0)}
+            <span class="absolute -bottom-1 -right-1 text-[10px]">${occ.micOn ? '🎙️' : '🔇'}</span>
+          </div>
+          <span class="text-[10px] text-zinc-200 truncate max-w-[48px] mt-1">${occ.email === me.email ? 'እኔ' : occ.name.split(' ')[0]}</span>
+        `;
+      } else {
+        const isLocked = (state.lockedSeats || []).includes(s);
+        if (isLocked) {
+          cell.onclick = () => showToast(`🔒 ወንበር #${s} በአስተዳዳሪ ተቆልፏል`);
+          cell.innerHTML = `
+            <div class="w-10 h-10 rounded-full bg-rose-950/60 border border-rose-500/50 flex items-center justify-center text-rose-400 text-xs">🔒</div>
+            <span class="text-[10px] text-rose-400 mt-1">${s}</span>
+          `;
+        } else {
+          cell.onclick = () => takeUnlockedSeat(s);
+          cell.innerHTML = `
+            <div class="w-10 h-10 rounded-full bg-sky-950/50 border border-sky-800/50 hover:border-emerald-400 cursor-pointer flex items-center justify-center text-emerald-400/80 text-xs transition">🪑</div>
+            <span class="text-[10px] text-zinc-400 mt-1">${s}</span>
+          `;
+        }
+      }
+      grid.appendChild(cell);
+    }
+
+    const inParty = state.users.filter(u => u.inParty);
+    document.getElementById('member-party-count').textContent = `${inParty.length} አባላት`;
+    document.getElementById('member-vertical-list').innerHTML = inParty.map((u, i) => `
+      <div class="flex items-center justify-between bg-[#080d1a] px-3 py-1.5 rounded-xl border border-sky-900/40 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-zinc-500">${i + 1}.</span>
+          <span class="font-bold text-white">${u.name}</span>
+        </div>
+        <span class="text-[10px] text-sky-400">${u.seat ? `ወንበር #${u.seat}` : 'አድማጭ'}</span>
+      </div>
+    `).join('');
+
+    const feed = document.getElementById('party-chat-feed');
+    feed.innerHTML = state.messages.map(m => m.isSystem
+      ? `<div class="text-center text-[10px] text-sky-300 bg-sky-950/50 rounded-full py-0.5 px-2">${m.text}</div>`
+      : `<div class="bg-[#080d1a] px-2.5 py-1.5 rounded-xl text-xs"><strong class="text-sky-400">${m.sender}:</strong> ${m.text}</div>`
+    ).join('');
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  window.sendPartyChat = function(e) {
+    e.preventDefault();
+    const inp = document.getElementById('party-msg-input');
+    const text = inp.value.trim();
+    if (!text) return;
+    const me = getMe();
+    state.messages.push({ sender: me.name, text, isSystem: false });
+    inp.value = '';
+    saveState();
+    renderMemberUI();
+  };
+
+  function renderDmContacts() {
+    const box = document.getElementById('dm-contacts-view');
+    const others = state.users.filter(u => u.approved && u.email !== myEmail);
+    if (others.length === 0) {
+      box.innerHTML = '<p class="p-6 text-xs text-zinc-500 text-center">ሌሎች የተፈቀዱ አባላት ሲገቡ ለመደዋወልና መልዕክት ለመላላክ እዚህ ይታያሉ።</p>';
+      return;
+    }
+    box.innerHTML = others.map(u => `
+      <div class="px-3.5 py-3 flex items-center justify-between hover:bg-[#0c1428] transition">
+        <div onclick="openDmThread('${u.email}')" class="cursor-pointer flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-full bg-sky-900/80 border border-sky-700/50 flex items-center justify-center font-bold text-white text-xs">${u.name.charAt(0)}</div>
+          <div>
+            <p class="text-xs font-bold text-white">${u.name}</p>
+            <span class="text-[10px] text-zinc-400">${u.email}</span>
+          </div>
+        </div>
+        <div class="flex gap-1.5">
+          <button onclick="openDmThread('${u.email}')" class="p-2 rounded-full bg-sky-950 text-xs">💬</button>
+          <button onclick="quickCall('${u.email}', 'audio')" class="p-2 rounded-full bg-sky-600/20 text-sky-400 text-xs">📞</button>
+          <button onclick="quickCall('${u.email}', 'video')" class="p-2 rounded-full bg-cyan-600/20 text-cyan-400 text-xs">📹</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  window.openDmThread = function(peerEmail) {
+    activeDmEmail = peerEmail;
+    const peer = state.users.find(u => u.email === peerEmail);
+    document.getElementById('dm-contacts-view').classList.add('hidden');
+    const tv = document.getElementById('dm-thread-view');
+    tv.classList.remove('hidden'); tv.classList.add('flex');
+    document.getElementById('dm-peer-title').textContent = peer ? peer.name : peerEmail;
+    renderDmMessages();
+  };
+
+  window.closeDmThread = function() {
+    activeDmEmail = null;
+    document.getElementById('dm-thread-view').classList.add('hidden');
+    document.getElementById('dm-thread-view').classList.remove('flex');
+    document.getElementById('dm-contacts-view').classList.remove('hidden');
+  };
+
+  function getThreadKey(a, b) {
+    return [a, b].map(s => s.replace(/\./g, '_')).sort().join('__');
+  }
+
+  function renderDmMessages() {
+    if (!activeDmEmail) return;
+    const key = getThreadKey(myEmail, activeDmEmail);
+    const msgs = (state.directMessages && state.directMessages[key]) || [];
+    const box = document.getElementById('dm-messages-list');
+    box.innerHTML = msgs.map(m => `
+      <div class="flex ${m.from === myEmail ? 'justify-end' : 'justify-start'}">
+        <div class="px-3.5 py-2 rounded-2xl text-xs max-w-[78%] ${m.from === myEmail ? 'bg-sky-600 text-white' : 'bg-[#111c36] text-zinc-100'}">
+          ${m.text}
+        </div>
+      </div>
+    `).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  window.sendDm = function(e) {
+    e.preventDefault();
+    if (!activeDmEmail) return;
+    const inp = document.getElementById('dm-msg-input');
+    const text = inp.value.trim();
+    if (!text) return;
+    const key = getThreadKey(myEmail, activeDmEmail);
+    if (!state.directMessages) state.directMessages = {};
+    if (!state.directMessages[key]) state.directMessages[key] = [];
+    state.directMessages[key].push({ from: myEmail, text });
+    inp.value = '';
+    saveState();
+    renderDmMessages();
+  };
+
+  window.quickCall = function(peerEmail, type) {
+    activeDmEmail = peerEmail;
+    startCall(type);
+  };
+
+  window.startCall = function(type) {
+    const peer = state.users.find(u => u.email === activeDmEmail);
+    document.getElementById('call-badge').textContent = type === 'video' ? '📹 የቪዲዮ ጥሪ' : '📞 የድምጽ ጥሪ';
+    document.getElementById('call-target-name').textContent = peer ? peer.name : '';
+    document.getElementById('call-modal').classList.remove('hidden');
+  };
+
+  window.endCall = function() {
+    document.getElementById('call-modal').classList.add('hidden');
+  };
+</script>
+</body>
+</html>
