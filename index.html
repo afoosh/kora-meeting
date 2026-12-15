@@ -155,7 +155,7 @@
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <button id="party-output-btn" onclick="cycleAudioOutputMode()" class="px-2 py-1 rounded-full bg-indigo-950/90 border border-indigo-500/50 text-indigo-300 font-bold text-[10px]" title="Loudspeaker / Bluetooth">
-          🔊 Speaker
+          🔊 Speaker (Loud)
         </button>
         <button id="request-stage-btn" onclick="requestStageSeat()" class="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-black font-bold text-[10px] transition">
           🙋 ወደ መድረክ ልግባ
@@ -207,7 +207,7 @@
       <h2 id="call-target-name" class="text-xl font-bold text-white pt-4"></h2>
       <p id="call-status-text" class="text-xs text-zinc-400">በመደወል ላይ...</p>
       <button id="call-output-btn" onclick="cycleAudioOutputMode()" class="mt-2 px-3.5 py-1.5 rounded-full bg-indigo-950 border border-indigo-500/50 text-indigo-300 text-xs font-bold">
-        🔊 Speaker
+        🔊 Speaker (Loud)
       </button>
       <video id="call-local-video" autoplay muted playsinline class="hidden w-28 h-28 mx-auto rounded-2xl border border-sky-500/50 object-cover mt-3"></video>
       <video id="call-remote-video" autoplay playsinline class="hidden w-52 h-36 mx-auto rounded-2xl border border-emerald-500/50 object-cover mt-2"></video>
@@ -234,7 +234,8 @@
   const RTC_CONFIG = {
     iceServers: [
       { urls: "stun:stun.l.google.com:19302" },
-      { urls: "stun:stun1.l.google.com:19302" }
+      { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "stun:stun2.l.google.com:19302" }
     ]
   };
 
@@ -284,11 +285,12 @@
   let myEmail = sessionStorage.getItem(SESSION_KEY) || null;
   let activeDmEmail = null;
 
-  // WebRTC state + ICE queue + Audio Output mode
   let localStream = null;
   let callStream = null;
   let activeCallPeerId = null;
-  let audioOutputMode = 'speaker'; // 'speaker' | 'bluetooth' | 'default'
+  let audioOutputMode = 'speaker';
+  let loudCtx = null;
+  const boostedStreams = new Map();
   const peerConnections = new Map();
   const pendingCandidates = new Map();
   const processedSignalIds = new Set();
@@ -300,6 +302,51 @@
 
   function getMyPeerId() {
     return `user_${sanitizeKey(myEmail || 'guest')}`;
+  }
+
+  function unlockAudioContextAndElements() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!loudCtx && AC) loudCtx = new AC();
+      if (loudCtx && loudCtx.state === 'suspended') {
+        loudCtx.resume().catch(() => {});
+      }
+    } catch (_) {}
+    document.querySelectorAll('#remote-audio-sink audio').forEach(el => {
+      el.muted = false;
+      el.volume = 1.0;
+      el.play().catch(() => {});
+    });
+    const rv = document.getElementById('call-remote-video');
+    if (rv) {
+      rv.muted = false;
+      rv.volume = 1.0;
+      rv.play().catch(() => {});
+    }
+  }
+
+  document.addEventListener('pointerdown', unlockAudioContextAndElements, { passive: true });
+  document.addEventListener('keydown', unlockAudioContextAndElements, { passive: true });
+
+  function getLoudBoostedStream(rawStream, key) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!loudCtx && AC) loudCtx = new AC();
+      if (!loudCtx) return rawStream;
+      if (loudCtx.state === 'suspended') loudCtx.resume().catch(() => {});
+      if (boostedStreams.has(key)) return boostedStreams.get(key);
+
+      const src = loudCtx.createMediaStreamSource(rawStream);
+      const gain = loudCtx.createGain();
+      gain.gain.value = 2.2;
+      const dest = loudCtx.createMediaStreamDestination();
+      src.connect(gain);
+      gain.connect(dest);
+      boostedStreams.set(key, dest.stream);
+      return dest.stream;
+    } catch (_) {
+      return rawStream;
+    }
   }
 
   async function saveState() {
@@ -395,6 +442,7 @@
 
   window.handleMemberRegister = async function(e) {
     e.preventDefault();
+    unlockAudioContextAndElements();
     if (!dbInitialized) {
       showToast('⏳ ከሰርቨር ጋር በመገናኘት ላይ ነው... ትንሽ ይጠብቁ');
       return;
@@ -437,6 +485,7 @@
 
   window.handleMemberLogin = function(e) {
     e.preventDefault();
+    unlockAudioContextAndElements();
     if (!dbInitialized) {
       showToast('⏳ ከሰርቨር ጋር በመገናኘት ላይ ነው... ትንሽ ይጠብቁ');
       return;
@@ -472,10 +521,9 @@
     return state.users.find(u => u.email === myEmail);
   }
 
-  // --- LOUDSPEAKER & BLUETOOTH AUDIO OUTPUT ---
   function updateOutputButtonLabels() {
     const label = audioOutputMode === 'speaker'
-      ? '🔊 Speaker'
+      ? '🔊 Speaker (Loud)'
       : audioOutputMode === 'bluetooth'
         ? '🎧 Bluetooth'
         : '🔈 Default';
@@ -487,6 +535,7 @@
 
   async function applyAudioOutputToElements() {
     updateOutputButtonLabels();
+    unlockAudioContextAndElements();
     const mediaEls = [
       ...Array.from(document.querySelectorAll('#remote-audio-sink audio')),
       document.getElementById('call-remote-video')
@@ -518,12 +567,11 @@
     else audioOutputMode = 'speaker';
 
     await applyAudioOutputToElements();
-    if (audioOutputMode === 'speaker') showToast('🔊 Loudspeaker ተመርጧል');
+    if (audioOutputMode === 'speaker') showToast('🔊 Loudspeaker (Loud) ተመርጧል');
     else if (audioOutputMode === 'bluetooth') showToast('🎧 Bluetooth / Earphone ተመርጧል');
     else showToast('🔈 Default የመሣሪያ ድምጽ ተመርጧል');
   };
 
-  // --- WEBRTC SIGNALING & AUDIO ---
   async function sendSignal(toPeerId, payload) {
     if (!myEmail) return;
     const myId = getMyPeerId();
@@ -538,12 +586,16 @@
   }
 
   async function ensureLocalMic(enabled = true) {
+    unlockAudioContextAndElements();
     if (localStream) {
       localStream.getAudioTracks().forEach(t => { t.enabled = enabled; });
       return localStream;
     }
     try {
-      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false
+      });
       localStream.getAudioTracks().forEach(t => { t.enabled = enabled; });
       return localStream;
     } catch (err) {
@@ -595,6 +647,7 @@
     pc.ontrack = (event) => {
       const stream = event.streams && event.streams[0];
       if (!stream) return;
+      const loudStream = getLoudBoostedStream(stream, `usr_${remoteId}`);
 
       if (mode === 'call' && event.track.kind === 'video') {
         const rv = document.getElementById('call-remote-video');
@@ -612,7 +665,7 @@
         audioEl.playsInline = true;
         document.getElementById('remote-audio-sink').appendChild(audioEl);
       }
-      audioEl.srcObject = stream;
+      audioEl.srcObject = loudStream;
       applyAudioOutputToElements();
     };
 
@@ -718,7 +771,7 @@
                 const caller = state.users.find(u => u.email === data.fromEmail);
                 document.getElementById('call-badge').textContent = isVideo ? '📹 የቪዲዮ ጥሪ' : '📞 የድምጽ ጥሪ';
                 document.getElementById('call-target-name').textContent = caller ? caller.name : (data.fromEmail || 'አባል');
-                document.getElementById('call-status-text').textContent = 'ተገናኝቷል (Live)';
+                document.getElementById('call-status-text').textContent = 'ተገናኝቷል (Live • Loud)';
                 document.getElementById('call-modal').classList.remove('hidden');
                 updateOutputButtonLabels();
               } else {
@@ -746,7 +799,7 @@
                 await flushPendingCandidates(remoteId, pc);
               }
               if (mode === 'call') {
-                document.getElementById('call-status-text').textContent = 'ተገናኝቷል (Live)';
+                document.getElementById('call-status-text').textContent = 'ተገናኝቷል (Live • Loud)';
               }
             } else if (data.type === 'candidate' && data.candidate) {
               if (pc.remoteDescription && pc.remoteDescription.type) {
@@ -814,6 +867,7 @@
   }
 
   window.joinActiveParty = async function() {
+    unlockAudioContextAndElements();
     const me = getMe();
     if (!state.partyOpen) return;
     me.inParty = true;
@@ -834,6 +888,7 @@
   };
 
   window.takeUnlockedSeat = async function(seatNum) {
+    unlockAudioContextAndElements();
     const me = getMe();
     if (!me || !me.inParty) return;
     if ((state.lockedSeats || []).includes(seatNum)) {
@@ -855,6 +910,7 @@
   };
 
   window.requestStageSeat = function() {
+    unlockAudioContextAndElements();
     const me = getMe();
     if (me.seat) return;
     me.requestedStage = true;
@@ -872,6 +928,7 @@
   };
 
   window.toggleMyMic = async function() {
+    unlockAudioContextAndElements();
     const me = getMe();
     if (!me.seat) {
       showToast('መጀመሪያ ወንበር ይያዙ ወይም Admin ወደ መድረክ እንዲያስገባዎት ይጠይቁ');
@@ -1058,6 +1115,7 @@
   };
 
   window.startCall = async function(type) {
+    unlockAudioContextAndElements();
     if (!activeDmEmail) return;
     const peer = state.users.find(u => u.email === activeDmEmail);
     const remoteId = `user_${sanitizeKey(activeDmEmail)}`;
