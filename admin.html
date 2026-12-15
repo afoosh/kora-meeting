@@ -80,6 +80,10 @@
       🎙️ ድምጽ ክፈት
     </button>
 
+    <button id="admin-speaker-btn" onclick="cycleAudioOutputMode()" class="px-2.5 py-1.5 rounded-full font-bold bg-indigo-950/80 border border-indigo-500/50 text-indigo-300 hover:bg-indigo-900 transition" title="Loudspeaker / Bluetooth / Default">
+      🔊 Speaker
+    </button>
+
     <button id="rec-toggle-btn" onclick="toggleAudioRecording()" class="px-2.5 py-1.5 rounded-full font-bold bg-zinc-800 border border-zinc-700 text-zinc-300 hover:border-rose-500 transition">
       ⏺️ REC
     </button>
@@ -229,7 +233,6 @@
   });
   const db = getDatabase(app);
   const stateRef = ref(db, "kora_state");
-  const signalsRef = ref(db, "kora_rtc_signals");
 
   const RTC_CONFIG = {
     iceServers: [
@@ -283,10 +286,12 @@
   let mediaRecorder = null;
   let recordedChunks = [];
 
-  // WebRTC state for Admin stage audio
+  // WebRTC state + ICE queue
   let localStageStream = null;
   let adminStageMicOn = false;
+  let audioOutputMode = 'speaker'; // 'speaker' | 'bluetooth' | 'default'
   const peerConnections = new Map();
+  const pendingCandidates = new Map();
   const processedSignalIds = new Set();
   let signalListenerStarted = false;
 
@@ -365,10 +370,49 @@
     return state.admins.find(a => a.id === activeAdminId);
   }
 
-  // --- WEBRTC LIVE STAGE AUDIO FOR ADMIN ---
+  function sanitizeKey(s) {
+    return String(s || '').replace(/[.#$/[\]@]/g, '_');
+  }
+
   function getAdminPeerId() {
     return `admin_${activeAdminId || 'owner'}`;
   }
+
+  // --- LOUDSPEAKER & BLUETOOTH AUDIO OUTPUT ---
+  async function applyAudioOutputToElements() {
+    const audioEls = Array.from(document.querySelectorAll('#remote-audio-sink audio'));
+    for (const el of audioEls) {
+      el.muted = false;
+      el.volume = 1.0;
+      el.play().catch(() => {});
+      if (typeof el.setSinkId === 'function' && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const outputs = devices.filter(d => d.kind === 'audiooutput');
+          let chosen = null;
+          if (audioOutputMode === 'bluetooth') {
+            chosen = outputs.find(d => /bluetooth|airpods|buds|headset|wireless/i.test(d.label));
+          } else if (audioOutputMode === 'speaker') {
+            chosen = outputs.find(d => /speaker|loudspeaker|built-in/i.test(d.label));
+          }
+          await el.setSinkId(chosen ? chosen.deviceId : '');
+        } catch (_) {}
+      }
+    }
+  }
+
+  window.cycleAudioOutputMode = async function() {
+    if (audioOutputMode === 'speaker') audioOutputMode = 'bluetooth';
+    else if (audioOutputMode === 'bluetooth') audioOutputMode = 'default';
+    else audioOutputMode = 'speaker';
+
+    await applyAudioOutputToElements();
+    renderAll();
+
+    if (audioOutputMode === 'speaker') showToast('🔊 Loudspeaker ተመርጧል');
+    else if (audioOutputMode === 'bluetooth') showToast('🎧 Bluetooth / Earphone ተመርጧል');
+    else showToast('🔈 Default የመሣሪያ ድምጽ ተመርጧል');
+  };
 
   async function ensureLocalMicForStage() {
     if (localStageStream) {
@@ -406,6 +450,7 @@
         });
         await createAndSendOffer(remoteId, pc, 'stage');
       }
+      await applyAudioOutputToElements();
       showToast('🎙️ በፓርቲው ለሁሉም መናገር ጀምረዋል');
     } else {
       if (localStageStream) {
@@ -426,11 +471,8 @@
       pc.close();
     }
     peerConnections.clear();
+    pendingCandidates.clear();
     document.getElementById('remote-audio-sink').innerHTML = '';
-  }
-
-  function sanitizeKey(s) {
-    return String(s || '').replace(/[.#$/[\]@]/g, '_');
   }
 
   async function sendSignal(toPeerId, payload) {
@@ -444,13 +486,25 @@
     });
   }
 
+  async function flushPendingCandidates(remoteId, pc) {
+    const list = pendingCandidates.get(remoteId) || [];
+    pendingCandidates.delete(remoteId);
+    for (const c of list) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(c));
+      } catch (_) {}
+    }
+  }
+
   function getOrCreatePeerConnection(remoteId, mode = 'stage') {
     if (peerConnections.has(remoteId)) return peerConnections.get(remoteId);
     const pc = new RTCPeerConnection(RTC_CONFIG);
 
     if (localStageStream && adminStageMicOn) {
       localStageStream.getAudioTracks().forEach(track => {
-        pc.addTrack(track, localStageStream);
+        if (!pc.getSenders().some(s => s.track === track)) {
+          pc.addTrack(track, localStageStream);
+        }
       });
     }
 
@@ -466,7 +520,7 @@
         document.getElementById('remote-audio-sink').appendChild(audioEl);
       }
       audioEl.srcObject = stream;
-      audioEl.play().catch(() => {});
+      applyAudioOutputToElements();
     };
 
     pc.onicecandidate = (event) => {
@@ -498,11 +552,9 @@
     const activeMembers = state.users.filter(u => u.inParty && u.approved);
     activeMembers.forEach(async (u) => {
       const remoteId = `user_${sanitizeKey(u.email)}`;
-      if (!peerConnections.has(remoteId)) {
-        const pc = getOrCreatePeerConnection(remoteId, 'stage');
-        if (getAdminPeerId().localeCompare(remoteId) < 0) {
-          await createAndSendOffer(remoteId, pc, 'stage');
-        }
+      const pc = getOrCreatePeerConnection(remoteId, 'stage');
+      if (!pc.localDescription && getAdminPeerId().localeCompare(remoteId) < 0) {
+        await createAndSendOffer(remoteId, pc, 'stage');
       }
     });
   }
@@ -529,12 +581,15 @@
           try {
             if (data.type === 'offer' && data.sdp) {
               await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+              await flushPendingCandidates(remoteId, pc);
               if (!localStageStream) {
                 try {
                   localStageStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
                   localStageStream.getAudioTracks().forEach(t => { t.enabled = adminStageMicOn; });
                   if (adminStageMicOn) {
-                    localStageStream.getAudioTracks().forEach(track => pc.addTrack(track, localStageStream));
+                    localStageStream.getAudioTracks().forEach(track => {
+                      if (!pc.getSenders().some(s => s.track === track)) pc.addTrack(track, localStageStream);
+                    });
                   }
                 } catch (_) {}
               }
@@ -548,10 +603,15 @@
             } else if (data.type === 'answer' && data.sdp) {
               if (pc.signalingState === 'have-local-offer') {
                 await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+                await flushPendingCandidates(remoteId, pc);
               }
             } else if (data.type === 'candidate' && data.candidate) {
-              if (pc.remoteDescription) {
+              if (pc.remoteDescription && pc.remoteDescription.type) {
                 await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+              } else {
+                const arr = pendingCandidates.get(remoteId) || [];
+                arr.push(data.candidate);
+                pendingCandidates.set(remoteId, arr);
               }
             }
           } catch (err) {
@@ -564,7 +624,6 @@
     });
   }
 
-  // --- RECORDING WITH MIXED AUDIO ---
   window.toggleMaintenanceMode = function() {
     const adm = getActiveAdmin();
     if (!adm || !adm.isOwner) {
@@ -774,6 +833,11 @@
     document.getElementById('admin-role-pill').textContent = adm.isOwner ? 'OWNER' : 'ADMIN';
     document.getElementById('role-crown-icon').textContent = adm.isOwner ? '👑' : '🛡️';
     document.getElementById('owner-seat-controls').style.display = adm.isOwner ? 'flex' : 'none';
+
+    const spkBtn = document.getElementById('admin-speaker-btn');
+    if (audioOutputMode === 'speaker') spkBtn.textContent = '🔊 Speaker';
+    else if (audioOutputMode === 'bluetooth') spkBtn.textContent = '🎧 Bluetooth';
+    else spkBtn.textContent = '🔈 Default';
 
     const vBtn = document.getElementById('admin-voice-btn');
     if (adminStageMicOn) {

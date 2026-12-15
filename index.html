@@ -148,16 +148,19 @@
 
   <!-- VIEW B: ACTIVE PARTY ROOM -->
   <div id="party-room-view" class="hidden flex-1 flex-col overflow-hidden">
-    <div class="px-3 py-2 bg-[#0c1428] border-b border-sky-900/50 flex items-center justify-between text-[11px]">
-      <div class="flex items-center gap-2">
+    <div class="px-3 py-2 bg-[#0c1428] border-b border-sky-900/50 flex items-center justify-between text-[11px] gap-1">
+      <div class="flex items-center gap-1.5 min-w-0">
         <span id="rec-indicator" class="hidden text-rose-400 font-bold animate-pulse">⏺️ REC</span>
-        <span id="stage-status-label" class="text-sky-300 font-semibold">በፓርቲው ውስጥ ነዎት</span>
+        <span id="stage-status-label" class="text-sky-300 font-semibold truncate">በፓርቲው ውስጥ ነዎት</span>
       </div>
-      <div class="flex items-center gap-1.5">
-        <button id="request-stage-btn" onclick="requestStageSeat()" class="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-black font-bold transition">
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="party-output-btn" onclick="cycleAudioOutputMode()" class="px-2 py-1 rounded-full bg-indigo-950/90 border border-indigo-500/50 text-indigo-300 font-bold text-[10px]" title="Loudspeaker / Bluetooth">
+          🔊 Speaker
+        </button>
+        <button id="request-stage-btn" onclick="requestStageSeat()" class="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-black font-bold text-[10px] transition">
           🙋 ወደ መድረክ ልግባ
         </button>
-        <button id="leave-stage-btn" onclick="leaveStageSeat()" class="hidden px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-200 font-bold">
+        <button id="leave-stage-btn" onclick="leaveStageSeat()" class="hidden px-2 py-1 rounded-full bg-zinc-800 text-zinc-200 font-bold text-[10px]">
           ከወንበር ውረድ
         </button>
         <button onclick="leavePartyRoom()" title="ከፓርቲ ውጣ" class="w-7 h-7 rounded-full bg-rose-600/20 hover:bg-rose-600 border border-rose-500/40 text-rose-300 hover:text-white font-bold flex items-center justify-center transition">
@@ -203,6 +206,9 @@
       <span id="call-badge" class="px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 text-xs font-bold"></span>
       <h2 id="call-target-name" class="text-xl font-bold text-white pt-4"></h2>
       <p id="call-status-text" class="text-xs text-zinc-400">በመደወል ላይ...</p>
+      <button id="call-output-btn" onclick="cycleAudioOutputMode()" class="mt-2 px-3.5 py-1.5 rounded-full bg-indigo-950 border border-indigo-500/50 text-indigo-300 text-xs font-bold">
+        🔊 Speaker
+      </button>
       <video id="call-local-video" autoplay muted playsinline class="hidden w-28 h-28 mx-auto rounded-2xl border border-sky-500/50 object-cover mt-3"></video>
       <video id="call-remote-video" autoplay playsinline class="hidden w-52 h-36 mx-auto rounded-2xl border border-emerald-500/50 object-cover mt-2"></video>
     </div>
@@ -278,11 +284,13 @@
   let myEmail = sessionStorage.getItem(SESSION_KEY) || null;
   let activeDmEmail = null;
 
-  // WebRTC state
+  // WebRTC state + ICE queue + Audio Output mode
   let localStream = null;
   let callStream = null;
   let activeCallPeerId = null;
+  let audioOutputMode = 'speaker'; // 'speaker' | 'bluetooth' | 'default'
   const peerConnections = new Map();
+  const pendingCandidates = new Map();
   const processedSignalIds = new Set();
   let signalListenerStarted = false;
 
@@ -464,6 +472,57 @@
     return state.users.find(u => u.email === myEmail);
   }
 
+  // --- LOUDSPEAKER & BLUETOOTH AUDIO OUTPUT ---
+  function updateOutputButtonLabels() {
+    const label = audioOutputMode === 'speaker'
+      ? '🔊 Speaker'
+      : audioOutputMode === 'bluetooth'
+        ? '🎧 Bluetooth'
+        : '🔈 Default';
+    const pBtn = document.getElementById('party-output-btn');
+    const cBtn = document.getElementById('call-output-btn');
+    if (pBtn) pBtn.textContent = label;
+    if (cBtn) cBtn.textContent = label;
+  }
+
+  async function applyAudioOutputToElements() {
+    updateOutputButtonLabels();
+    const mediaEls = [
+      ...Array.from(document.querySelectorAll('#remote-audio-sink audio')),
+      document.getElementById('call-remote-video')
+    ].filter(Boolean);
+
+    for (const el of mediaEls) {
+      el.muted = false;
+      el.volume = 1.0;
+      el.play().catch(() => {});
+      if (typeof el.setSinkId === 'function' && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const outputs = devices.filter(d => d.kind === 'audiooutput');
+          let chosen = null;
+          if (audioOutputMode === 'bluetooth') {
+            chosen = outputs.find(d => /bluetooth|airpods|buds|headset|wireless/i.test(d.label));
+          } else if (audioOutputMode === 'speaker') {
+            chosen = outputs.find(d => /speaker|loudspeaker|built-in/i.test(d.label));
+          }
+          await el.setSinkId(chosen ? chosen.deviceId : '');
+        } catch (_) {}
+      }
+    }
+  }
+
+  window.cycleAudioOutputMode = async function() {
+    if (audioOutputMode === 'speaker') audioOutputMode = 'bluetooth';
+    else if (audioOutputMode === 'bluetooth') audioOutputMode = 'default';
+    else audioOutputMode = 'speaker';
+
+    await applyAudioOutputToElements();
+    if (audioOutputMode === 'speaker') showToast('🔊 Loudspeaker ተመርጧል');
+    else if (audioOutputMode === 'bluetooth') showToast('🎧 Bluetooth / Earphone ተመርጧል');
+    else showToast('🔈 Default የመሣሪያ ድምጽ ተመርጧል');
+  };
+
   // --- WEBRTC SIGNALING & AUDIO ---
   async function sendSignal(toPeerId, payload) {
     if (!myEmail) return;
@@ -503,9 +562,20 @@
       if (peerId !== activeCallPeerId) {
         pc.close();
         peerConnections.delete(peerId);
+        pendingCandidates.delete(peerId);
       }
     }
     document.getElementById('remote-audio-sink').innerHTML = '';
+  }
+
+  async function flushPendingCandidates(remoteId, pc) {
+    const list = pendingCandidates.get(remoteId) || [];
+    pendingCandidates.delete(remoteId);
+    for (const c of list) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(c));
+      } catch (_) {}
+    }
   }
 
   function getOrCreatePeerConnection(remoteId, mode = 'stage') {
@@ -530,7 +600,7 @@
         const rv = document.getElementById('call-remote-video');
         rv.srcObject = stream;
         rv.classList.remove('hidden');
-        rv.play().catch(() => {});
+        applyAudioOutputToElements();
         return;
       }
 
@@ -543,7 +613,7 @@
         document.getElementById('remote-audio-sink').appendChild(audioEl);
       }
       audioEl.srcObject = stream;
-      audioEl.play().catch(() => {});
+      applyAudioOutputToElements();
     };
 
     pc.onicecandidate = (event) => {
@@ -603,6 +673,7 @@
         await createAndSendOffer(remoteId, pc, 'stage');
       }
     }
+    await applyAudioOutputToElements();
   }
 
   function startMemberSignalListener() {
@@ -649,6 +720,7 @@
                 document.getElementById('call-target-name').textContent = caller ? caller.name : (data.fromEmail || 'አባል');
                 document.getElementById('call-status-text').textContent = 'ተገናኝቷል (Live)';
                 document.getElementById('call-modal').classList.remove('hidden');
+                updateOutputButtonLabels();
               } else {
                 const me = getMe();
                 if (me && me.seat && me.micOn) {
@@ -660,6 +732,7 @@
               }
 
               await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+              await flushPendingCandidates(remoteId, pc);
               const answer = await pc.createAnswer();
               await pc.setLocalDescription(answer);
               await sendSignal(remoteId, {
@@ -670,13 +743,18 @@
             } else if (data.type === 'answer' && data.sdp) {
               if (pc.signalingState === 'have-local-offer') {
                 await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+                await flushPendingCandidates(remoteId, pc);
               }
               if (mode === 'call') {
                 document.getElementById('call-status-text').textContent = 'ተገናኝቷል (Live)';
               }
             } else if (data.type === 'candidate' && data.candidate) {
-              if (pc.remoteDescription) {
+              if (pc.remoteDescription && pc.remoteDescription.type) {
                 await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+              } else {
+                const arr = pendingCandidates.get(remoteId) || [];
+                arr.push(data.candidate);
+                pendingCandidates.set(remoteId, arr);
               }
             }
           } catch (err) {
@@ -691,6 +769,7 @@
 
   function renderMemberUI() {
     syncSystemGates();
+    updateOutputButtonLabels();
     const me = getMe();
     if (!me) return;
 
@@ -988,6 +1067,7 @@
     document.getElementById('call-target-name').textContent = peer ? peer.name : activeDmEmail;
     document.getElementById('call-status-text').textContent = 'በመደወል ላይ...';
     document.getElementById('call-modal').classList.remove('hidden');
+    updateOutputButtonLabels();
 
     try {
       callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
@@ -1012,6 +1092,7 @@
     if (activeCallPeerId && peerConnections.has(activeCallPeerId)) {
       peerConnections.get(activeCallPeerId).close();
       peerConnections.delete(activeCallPeerId);
+      pendingCandidates.delete(activeCallPeerId);
     }
     if (callStream) {
       callStream.getTracks().forEach(t => t.stop());
