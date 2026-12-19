@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KORA Meeting</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0b1020 0%, #141e30 50%, #243b55 100%);
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 16px;
+    }
+    .card {
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 18px;
+      padding: 32px 24px;
+      text-align: center;
+      max-width: 380px;
+      width: 100%;
+    }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    p { margin: 0 0 24px; color: #94a3b8; font-size: 14px; }
+    .btn {
+      display: block;
+      padding: 13px;
+      margin: 10px 0;
+      border-radius: 12px;
+      text-decoration: none;
+      font-weight: 700;
+      color: white;
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+    }
+    .btn.admin {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>KORA Meeting</h1>
+    <p>መግባት የሚፈልጉትን ገጽ ይምረጡ</p>
+    <a class="btn" href="member.html">👤 የአባላት ገጽ (Member)</a>
+    <a class="btn admin" href="admin.html">🛡️ የአስተዳዳሪ ገጽ (Admin)</a>
+  </div>
+</body>
+</html>
