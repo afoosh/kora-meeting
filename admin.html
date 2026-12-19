@@ -64,7 +64,7 @@
     gap: 6px;
     width: 100%;
   }
-  .seat-slot { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+  .seat-slot { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; cursor: pointer; }
   .seat-ring {
     width: 44px; height: 44px;
     border-radius: 50%;
@@ -73,6 +73,7 @@
     display: grid; place-items: center;
     font-weight: 800; font-size: 13px;
     position: relative;
+    transition: 0.15s;
   }
   @media (min-width: 640px) {
     .seat-ring { width: 62px; height: 62px; font-size: 16px; }
@@ -85,6 +86,16 @@
     border-color: var(--danger);
     background: rgba(239, 68, 68, 0.18);
   }
+  .seat-slot.speaking .seat-ring {
+    border-color: #10b981;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75);
+    animation: speakingPulse 1.1s infinite ease-out;
+  }
+  @keyframes speakingPulse {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); transform: scale(1); }
+    70% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); transform: scale(1.06); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); transform: scale(1); }
+  }
   .seat-icon {
     position: absolute; bottom: -3px; right: -3px;
     width: 18px; height: 18px; border-radius: 50%;
@@ -93,8 +104,7 @@
   }
   .seat-label { font-size: 10px; margin-top: 4px; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .seat-slot.occupied .seat-label { color: var(--text); font-weight: 600; }
-  .seat-slot { cursor: pointer; }
-  .seat-slot:hover .seat-ring { border-color: var(--accent); transform: scale(1.05); transition: 0.15s; }
+  .seat-slot:hover .seat-ring { border-color: var(--accent); transform: scale(1.05); }
   .seat-menu-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .seat-menu-btns button { width: 100%; padding: 11px; font-size: 14px; }
 
@@ -242,6 +252,7 @@
 
   let db = JSON.parse(localStorage.getItem('kora_db_v11')) || DEFAULT_DATA;
   let mediaRecorder = null, chunks = [], recording = false;
+  const speakingSeats = {};
 
   function save() { localStorage.setItem('kora_db_v11', JSON.stringify(db)); }
   window.addEventListener('storage', () => { db = JSON.parse(localStorage.getItem('kora_db_v11')) || db; renderAll(); });
@@ -271,7 +282,7 @@
       document.getElementById('adminApp').classList.remove('hidden');
       renderAll();
     };
-    if (window.socket) {
+    if (window.socket && window.socket.connected) {
       window.socket.emit('admin:login', { pin }, (res) => finishLogin(!!(res && res.ok)));
     } else {
       finishLogin(db.adminPins.includes(pin));
@@ -285,21 +296,21 @@
   }
 
   function toggleParty() {
-    if (window.socket) return window.socket.emit('admin:toggleParty');
+    if (window.socket && window.socket.connected) return window.socket.emit('admin:toggleParty');
     db.partyOpen = !db.partyOpen; save(); renderAll();
   }
   function toggleMaint() {
-    if (window.socket) return window.socket.emit('admin:toggleMaintenance');
+    if (window.socket && window.socket.connected) return window.socket.emit('admin:toggleMaintenance');
     db.maintenance = !db.maintenance; save(); renderSettings();
   }
   function setBg(v) {
-    if (window.socket) return window.socket.emit('admin:setBg', { bg: v });
+    if (window.socket && window.socket.connected) return window.socket.emit('admin:setBg', { bg: v });
     db.bg = v; save(); applyBg();
   }
   function addPin() {
     const p = document.getElementById('newPin').value.trim();
     if (!p) return;
-    if (window.socket) {
+    if (window.socket && window.socket.connected) {
       return window.socket.emit('admin:addPin', { pin: p }, () => {
         document.getElementById('newPin').value = '';
         alert('PIN ተጨምሯል');
@@ -308,12 +319,25 @@
     if (!db.adminPins.includes(p)) { db.adminPins.push(p); save(); document.getElementById('newPin').value = ''; alert('PIN ተጨምሯል'); }
   }
   function approveUser(email) {
-    if (window.socket) return window.socket.emit('admin:approve', { email });
+    if (window.socket && window.socket.connected) return window.socket.emit('admin:approve', { email });
     const u = db.users.find(x => x.email === email);
     if (u) { u.status = 'approved'; save(); renderAll(); renderSettings(); }
   }
+  function seatIn(name) {
+    if (window.socket && window.socket.connected) {
+      return window.socket.emit('admin:seatIn', { name }, (res) => {
+        if (res && !res.ok && res.error) alert(res.error);
+      });
+    }
+    let seat = db.seats.find(s => !s.occupant && !s.locked);
+    if (!seat) seat = db.seats.find(s => !s.occupant);
+    if (!seat) return alert('ባዶ ወንበር የለም');
+    seat.occupant = name;
+    save();
+    renderAll();
+  }
   function seatCtrl(id, type) {
-    if (window.socket) return window.socket.emit('admin:seatCtrl', { seatId: id, type });
+    if (window.socket && window.socket.connected) return window.socket.emit('admin:seatCtrl', { seatId: id, type });
     const s = db.seats.find(x => x.id === id);
     if (!s) return;
     if (type === 'lock') s.locked = !s.locked;
@@ -358,7 +382,7 @@
     const t = i.value.trim();
     if (!t) return;
     i.value = '';
-    if (window.socket) {
+    if (window.socket && window.socket.connected) {
       return window.socket.emit('user:note', { email: 'admin@kora.local', name: 'Admin', text: t });
     }
     let adminItem = db.users.find(x => x.email === 'admin@kora.local');
@@ -392,7 +416,7 @@
   function closeSeatMenu() { activeSeatId = null; document.getElementById('seatModal').classList.add('hidden'); }
   function renderSeats() {
     document.getElementById('seatsGrid').innerHTML = db.seats.map(s => {
-      const cls = `seat-slot ${s.occupant ? 'occupied' : ''} ${s.locked ? 'locked' : ''}`;
+      const cls = `seat-slot ${s.occupant ? 'occupied' : ''} ${s.locked ? 'locked' : ''} ${speakingSeats[s.id] ? 'speaking' : ''}`;
       const icon = s.locked ? '🔒' : (s.occupant ? (s.muted ? '🔇' : '🎙️') : '○');
       return `
         <div class="${cls}" onclick="openSeatMenu(${s.id})">
@@ -434,20 +458,105 @@
     const pBtn = document.getElementById('partyBtn');
     pBtn.textContent = db.partyOpen ? 'ፓርቲ ዝጋ' : 'ፓርቲ ክፈት';
     pBtn.className = db.partyOpen ? 'danger' : 'success';
-    document.getElementById('partyStatusText').textContent = db.partyOpen ? 'ፓርቲ ክፍት ነው' : 'ፓርቲ ተዘግቷል';
+    const statusEl = document.getElementById('partyStatusText');
+    if (!statusEl.textContent || statusEl.textContent === 'ፓርቲ ክፍት ነው' || statusEl.textContent === 'ፓርቲ ተዘግቷል') {
+      statusEl.textContent = db.partyOpen ? 'ፓርቲ ክፍት ነው' : 'ፓርቲ ተዘግቷል';
+    }
     renderSeats();
     renderNameList();
   }
   applyBg();
 </script>
 <script>
-  window.socket = window.KORA_BACKEND_URL ? io(window.KORA_BACKEND_URL, { transports: ['websocket', 'polling'] }) : null;
+  const ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ];
+
+  window.socket = window.KORA_BACKEND_URL
+    ? io(window.KORA_BACKEND_URL, {
+        transports: ['polling', 'websocket'],
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 6000,
+        timeout: 25000
+      })
+    : null;
   const socket = window.socket;
   let localAudioStream = null;
   const peerConnections = {};
+  const peerSeatMap = {};
+  const audioAnalysers = {};
+
+  function setSeatSpeaking(seatId, isSpeaking) {
+    if (!seatId) return;
+    if (speakingSeats[seatId] === isSpeaking) return;
+    speakingSeats[seatId] = isSpeaking;
+    const slots = document.querySelectorAll('#seatsGrid .seat-slot');
+    const target = slots[seatId - 1];
+    if (target) target.classList.toggle('speaking', isSpeaking);
+  }
+
+  function stopMonitoring(key) {
+    const entry = audioAnalysers[key];
+    if (!entry) return;
+    clearInterval(entry.timer);
+    if (entry.seatId) setSeatSpeaking(entry.seatId, false);
+    if (entry.ctx && entry.ctx.state !== 'closed') entry.ctx.close().catch(() => null);
+    delete audioAnalysers[key];
+  }
+
+  function monitorStreamSpeaking(stream, seatId, key) {
+    if (!stream || !seatId) return;
+    try {
+      stopMonitoring(key);
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const timer = setInterval(() => {
+        if (!stream.active) {
+          stopMonitoring(key);
+          return;
+        }
+        analyser.getByteFrequencyData(data);
+        const avg = data.reduce((a, b) => a + b, 0) / data.length;
+        setSeatSpeaking(seatId, avg > 14);
+      }, 120);
+      audioAnalysers[key] = { timer, ctx, seatId };
+    } catch {}
+  }
+
+  function cleanupPeer(peerId) {
+    stopMonitoring(peerId);
+    delete peerSeatMap[peerId];
+    const el = document.getElementById(`audio-${peerId}`);
+    if (el) el.remove();
+    if (peerConnections[peerId]) {
+      try { peerConnections[peerId].close(); } catch {}
+      delete peerConnections[peerId];
+    }
+  }
+
+  function unlockAudio() {
+    document.querySelectorAll('audio').forEach(a => a.play().catch(() => null));
+  }
+  document.addEventListener('pointerdown', unlockAudio, { passive: true });
 
   function bindSocket() {
     if (!socket) return;
+    socket.on('connect', () => {
+      document.getElementById('partyStatusText').textContent = 'Connected (Live)';
+      Object.keys(peerConnections).forEach(cleanupPeer);
+    });
+    socket.on('connect_error', () => {
+      document.getElementById('partyStatusText').textContent = 'Server እየተነቃ ነው...';
+    });
     socket.on('state:sync', (serverState) => {
       db = {
         ...db,
@@ -461,17 +570,24 @@
       if (!document.getElementById('adminApp').classList.contains('hidden')) {
         renderAll();
       }
+      if (!document.getElementById('settingsModal').classList.contains('hidden')) {
+        renderSettings();
+      }
     });
   }
 
   async function ensureMic() {
     if (localAudioStream) return localAudioStream;
-    localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    localAudioStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false
+    });
     return localAudioStream;
   }
 
   function createPeerConnection(peerId) {
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    cleanupPeer(peerId);
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
     if (localAudioStream) {
       localAudioStream.getTracks().forEach(track => pc.addTrack(track, localAudioStream));
     }
@@ -480,12 +596,25 @@
         socket.emit('webrtc:iceCandidate', { to: peerId, candidate: event.candidate });
       }
     };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        cleanupPeer(peerId);
+      }
+    };
     pc.ontrack = (event) => {
-      const audio = document.createElement('audio');
+      let audio = document.getElementById(`audio-${peerId}`);
+      if (!audio) {
+        audio = document.createElement('audio');
+        audio.id = `audio-${peerId}`;
+        audio.autoplay = true;
+        audio.playsInline = true;
+        document.body.appendChild(audio);
+      }
       audio.srcObject = event.streams[0];
-      audio.autoplay = true;
-      audio.playsInline = true;
-      document.body.appendChild(audio);
+      audio.play().catch(() => null);
+      if (peerSeatMap[peerId]) {
+        monitorStreamSpeaking(event.streams[0], peerSeatMap[peerId], peerId);
+      }
     };
     peerConnections[peerId] = pc;
     return pc;
@@ -493,14 +622,16 @@
 
   if (socket) {
     bindSocket();
-    socket.on('webrtc:peerJoined', async ({ peerId }) => {
+    socket.on('webrtc:peerJoined', async ({ peerId, seatId }) => {
+      if (seatId) peerSeatMap[peerId] = seatId;
       await ensureMic().catch(() => null);
       const pc = createPeerConnection(peerId);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       socket.emit('webrtc:offer', { to: peerId, offer, seatId: 0, userName: 'Admin' });
     });
-    socket.on('webrtc:offer', async ({ from, offer }) => {
+    socket.on('webrtc:offer', async ({ from, offer, seatId }) => {
+      if (seatId) peerSeatMap[from] = seatId;
       await ensureMic().catch(() => null);
       const pc = createPeerConnection(from);
       await pc.setRemoteDescription(new RTCSessionDescription(offer));
@@ -510,18 +641,13 @@
     });
     socket.on('webrtc:answer', async ({ from, answer }) => {
       const pc = peerConnections[from];
-      if (pc) await pc.setRemoteDescription(new RTCSessionDescription(answer));
+      if (pc) await pc.setRemoteDescription(new RTCSessionDescription(answer)).catch(() => null);
     });
     socket.on('webrtc:iceCandidate', async ({ from, candidate }) => {
       const pc = peerConnections[from];
       if (pc && candidate) await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => null);
     });
-    socket.on('webrtc:peerLeft', ({ peerId }) => {
-      if (peerConnections[peerId]) {
-        peerConnections[peerId].close();
-        delete peerConnections[peerId];
-      }
-    });
+    socket.on('webrtc:peerLeft', ({ peerId }) => cleanupPeer(peerId));
   }
 </script>
 </body>
