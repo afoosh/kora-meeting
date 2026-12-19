@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>KORA Meeting - Member</title>
+<style>
+  :root {
+    --card: rgba(17, 24, 39, 0.84);
+    --border: rgba(255, 255, 255, 0.15);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #6366f1;
+    --danger: #ef4444;
+    --success: #10b981;
+    --warning: #f59e0b;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: linear-gradient(135deg, #0b1020 0%, #141e30 50%, #243b55 100%);
+    background-size: cover; background-position: center; background-attachment: fixed;
+    color: var(--text); display: flex; flex-direction: column;
+  }
+  .glass { background: var(--card); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--border); border-radius: 16px; }
+  button {
+    border: none; border-radius: 10px; padding: 10px 14px; font-weight: 600;
+    cursor: pointer; transition: 0.2s; color: white; white-space: nowrap;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  }
+  button.secondary { background: rgba(255,255,255,0.12); color: var(--text); }
+  button.danger { background: var(--danger); }
+  button.success { background: var(--success); }
+  button.warning { background: var(--warning); color: #111; }
+  button.sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+  .auth-switch { margin-top: 14px; font-size: 12px; color: var(--muted); }
+  .link-btn {
+    background: none; border: none; padding: 0 2px; color: var(--accent);
+    font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: underline;
+    display: inline;
+  }
+  input { width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--border); background: rgba(15, 23, 42, 0.85); color: var(--text); outline: none; font-size: 14px; }
+  .hidden { display: none !important; }
+
+  .center-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .card { width: 100%; max-width: 410px; padding: 24px; text-align: center; }
+  .logo-badge { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; justify-content: center; }
+  .logo-dot { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: grid; place-items: center; font-weight: 900; flex-shrink: 0; }
+  .field { margin-bottom: 12px; text-align: left; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  .msg { font-size: 13px; margin-top: 10px; padding: 10px; border-radius: 8px; text-align: left; }
+  .msg-err { background: rgba(239,68,68,0.2); color: #fecaca; border: 1px solid rgba(239,68,68,0.4); }
+  .msg-ok { background: rgba(16,185,129,0.2); color: #a7f3d0; border: 1px solid rgba(16,185,129,0.4); }
+
+  header { padding: 10px 14px; margin: 8px 8px 0 8px; display: flex; align-items: center; justify-content: space-between; }
+  .header-left { display: flex; align-items: center; gap: 8px; }
+  .meeting-id { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(56,189,248,0.18); border: 1px solid rgba(56,189,248,0.35); color: #bae6fd; display: inline-flex; align-items: center; gap: 5px; }
+  .active-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); display: inline-block; }
+
+  main { flex: 1; padding: 8px; max-width: 1100px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .panel { padding: 10px; }
+  .panel-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+
+  /* Strictly 6 columns across x 3 rows down fitting cleanly on screen */
+  .seats-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(3, auto);
+    gap: 6px;
+    width: 100%;
+  }
+  .seat-slot { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+  .seat-ring {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.4);
+    background: rgba(15, 23, 42, 0.6);
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 13px;
+    position: relative;
+  }
+  @media (min-width: 640px) {
+    .seat-ring { width: 62px; height: 62px; font-size: 16px; }
+  }
+  .seat-slot.occupied .seat-ring {
+    border-color: var(--accent);
+    background: radial-gradient(circle at 30% 30%, rgba(56,189,248,0.38), rgba(99,102,241,0.45));
+  }
+  .seat-icon {
+    position: absolute; bottom: -3px; right: -3px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #0f172a; border: 1px solid var(--border);
+    font-size: 10px; display: grid; place-items: center;
+  }
+  .seat-label { font-size: 10px; margin-top: 4px; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .seat-slot.occupied .seat-label { color: var(--text); font-weight: 600; }
+  .seat-slot.available .seat-ring { cursor: pointer; }
+  .seat-slot.available .seat-ring:hover { border-color: var(--success); transform: scale(1.04); transition: 0.15s; }
+  .seat-slot.locked .seat-ring { border-color: var(--danger); opacity: 0.7; }
+
+  .list-box { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
+  .list-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 10px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+    font-size: 13px;
+  }
+  .msg-line { font-size: 12px; color: #7dd3fc; margin-top: 3px; font-weight: 600; }
+
+  .msg-bar { display: flex; gap: 8px; align-items: center; }
+  .emoji-btn { width: 42px; height: 40px; padding: 0; font-size: 17px; flex-shrink: 0; }
+  .send-btn { width: 46px; height: 40px; padding: 0; font-size: 15px; flex-shrink: 0; }
+  .status-tip { font-size: 12px; color: #a7f3d0; margin-top: 6px; min-height: 16px; }
+</style>
+<script>
+  // Set your Render backend URL here, e.g. https://kora-meeting-backend.onrender.com
+  window.KORA_BACKEND_URL = window.KORA_BACKEND_URL || '';
+</script>
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+
+</head>
+<body>
+
+  <!-- 1. Login / Register Screen (Name field disappears after registration) -->
+  <div id="authScreen" class="center-wrap">
+    <div class="card glass">
+      <div class="logo-badge" style="margin-bottom:6px;"><div class="logo-dot">K</div> KORA Meeting</div>
+      <div id="authSubtitle" style="font-size:13px;color:var(--muted);margin-bottom:16px;">የአባላት መግቢያ (Gmail እና Password)</div>
+
+      <div class="field" id="nameField">
+        <label>ሙሉ ስም</label>
+        <input id="nameInput" type="text" placeholder="ለምሳሌ፦ አበበ ከበደ" onkeydown="if(event.key==='Enter') submitAuth()" />
+      </div>
+      <div class="field">
+        <label>Gmail</label>
+        <input id="emailInput" type="email" placeholder="example@gmail.com" onkeydown="if(event.key==='Enter') submitAuth()" />
+      </div>
+      <div class="field">
+        <label id="passLabel">Password</label>
+        <input id="passInput" type="password" placeholder="Password ያስገቡ" onkeydown="if(event.key==='Enter') submitAuth()" />
+      </div>
+      <button id="authSubmitBtn" style="width:100%" onclick="submitAuth()">ግባ (Login)</button>
+      <div class="auth-switch">
+        <span id="authSwitchText">አዲስ አባል ነዎት?</span>
+        <button type="button" id="authSwitchLink" class="link-btn" onclick="toggleAuthMode()">ተመዝገብ</button>
+      </div>
+      <div id="authMsg" class="msg hidden"></div>
+    </div>
+  </div>
+
+  <!-- 2. Inside Portal: Shows "Join" if Party Open, or "ፓርቲ ዝግ ነው" if Party Closed / Maintenance -->
+  <div id="gateScreen" class="center-wrap hidden">
+    <div class="card glass">
+      <div class="logo-badge" style="margin-bottom:14px;"><div class="logo-dot">K</div> KORA Meeting</div>
+      <h2 id="gateTitle" style="margin:0 0 8px 0;"></h2>
+      <p id="gateDesc" style="color:var(--muted);font-size:14px;margin:0 0 18px 0;"></p>
+      <button id="joinBtn" class="success hidden" style="width:100%;font-size:16px;padding:12px;" onclick="enterRoom()">Join</button>
+      <button class="secondary" style="width:100%;margin-top:10px;" onclick="logoutMember()">ውጣ</button>
+    </div>
+  </div>
+
+  <!-- 3. Meeting Room -->
+  <div id="roomScreen" class="hidden">
+    <header class="glass">
+      <div class="header-left">
+        <div class="logo-dot">K</div>
+        <div>
+          <div style="font-weight:800;font-size:15px;">KORA Meeting</div>
+          <div class="meeting-id"><span class="active-dot"></span> Active አባላት: <strong id="activeCount">0</strong></div>
+        </div>
+      </div>
+      <button class="danger sm" onclick="logoutMember()">X ውጣ</button>
+    </header>
+
+    <main>
+      <section class="panel glass" id="selfVoiceBar">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div style="font-size:13px;">
+            🎙️ <strong>የራስ ማይክሮፎን:</strong> <span id="mySeatLabel" style="color:var(--muted);">ወንበር አልተያዘም</span>
+          </div>
+          <button id="selfMuteBtn" class="secondary sm" onclick="toggleSelfMute()" disabled>🔇 Mute</button>
+        </div>
+      </section>
+
+      <section class="panel glass">
+        <div class="panel-title">ወንበሮች (6 × 3 = 18)</div>
+        <div id="seatsGrid" class="seats-grid"></div>
+      </section>
+
+      <section class="panel glass">
+        <div class="panel-title">የስም List</div>
+        <div id="nameList" class="list-box"></div>
+      </section>
+
+      <section class="panel glass">
+        <div class="msg-bar">
+          <input id="msgInput" type="text" placeholder="Message ይጻፉ (ወደ ላይ ለመግባት)..." onkeydown="if(event.key==='Enter') sendRequest()" />
+          <button class="secondary emoji-btn" onclick="addEmoji()" title="Emoji">😊</button>
+          <button class="send-btn" onclick="sendRequest()" title="Send">➤</button>
+        </div>
+        <div id="reqStatus" class="status-tip"></div>
+      </section>
+    </main>
+  </div>
+
+<script>
+  const DEFAULT_DATA = {
+    maintenance: false,
+    partyOpen: false,
+    bg: 'default',
+    adminPins: ['1234'],
+    users: [
+      { name: 'አበበ', email: 'abebe@gmail.com', pass: 'Strong@123', status: 'approved', note: '', lastMsgAt: 0 },
+      { name: 'ከበደ', email: 'kebede@gmail.com', pass: 'Strong@123', status: 'approved', note: '', lastMsgAt: 0 },
+      { name: 'ዳዊት', email: 'dawit@gmail.com', pass: 'Strong@123', status: 'pending', note: '', lastMsgAt: 0 }
+    ],
+    seats: Array.from({ length: 18 }, (_, i) => ({ id: i + 1, locked: false, muted: false, occupant: null }))
+  };
+
+  let db = JSON.parse(localStorage.getItem('kora_db_v11')) || DEFAULT_DATA;
+  let me = null;
+
+  function save() { localStorage.setItem('kora_db_v11', JSON.stringify(db)); }
+  window.addEventListener('storage', () => {
+    db = JSON.parse(localStorage.getItem('kora_db_v11')) || db;
+    applyBg();
+    if (me && !document.getElementById('gateScreen').classList.contains('hidden')) showGate();
+    if (me && !document.getElementById('roomScreen').classList.contains('hidden')) {
+      if (db.maintenance || !db.partyOpen) showGate();
+      else renderRoom();
+    }
+  });
+
+  function applyBg() {
+    const bgs = {
+      default: 'linear-gradient(135deg, #0b1020 0%, #141e30 50%, #243b55 100%)',
+      ocean: 'linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)',
+      purple: 'linear-gradient(135deg, #1a0b2e 0%, #311b92 50%, #0f172a 100%)',
+      emerald: 'linear-gradient(135deg, #022c22 0%, #064e3b 50%, #0f172a 100%)'
+    };
+    document.body.style.background = bgs[db.bg] || bgs.default;
+  }
+
+  function showMsg(txt, ok = false) {
+    const el = document.getElementById('authMsg');
+    el.textContent = txt;
+    el.className = 'msg ' + (ok ? 'msg-ok' : 'msg-err');
+    el.classList.remove('hidden');
+  }
+
+  let authMode = 'login';
+
+  function setAuthMode(mode, clearMsg = true) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    const isReg = authMode === 'register';
+    document.getElementById('nameField').classList.toggle('hidden', !isReg);
+    document.getElementById('authSubtitle').textContent = isReg
+      ? 'አዲስ አባል ምዝገባ'
+      : 'የአባላት መግቢያ (Gmail እና Password)';
+    document.getElementById('passLabel').textContent = isReg ? 'Strong Password' : 'Password';
+    document.getElementById('passInput').placeholder = isReg
+      ? 'ቢያንስ 8 ፊደላት እና ቁጥር'
+      : 'Password ያስገቡ';
+    document.getElementById('authSubmitBtn').textContent = isReg ? 'ተመዝገብ' : 'ግባ (Login)';
+    document.getElementById('authSwitchText').textContent = isReg
+      ? 'አስቀድመው ተመዝግበዋል?'
+      : 'አዲስ አባል ነዎት?';
+    document.getElementById('authSwitchLink').textContent = isReg ? 'ግባ (Login)' : 'ተመዝገብ';
+    if (clearMsg) document.getElementById('authMsg').classList.add('hidden');
+  }
+
+  function toggleAuthMode() {
+    setAuthMode(authMode === 'login' ? 'register' : 'login');
+  }
+
+  function submitAuth() {
+    if (authMode === 'register') registerMember();
+    else loginMember();
+  }
+
+  function finishRegistration(email) {
+    localStorage.setItem('kora_registered_device', '1');
+    localStorage.setItem('kora_last_email', email);
+    document.getElementById('nameInput').value = '';
+    document.getElementById('passInput').value = '';
+    document.getElementById('emailInput').value = email;
+    setAuthMode('login', false);
+    showMsg('ተመዝግበዋል! አድሚን Approve እስኪያደርግዎት በ Pending ላይ ይቆያል። ከአሁን በኋላ በ Gmail እና Password ብቻ ይገባሉ።', true);
+  }
+
+  function registerMember() {
+    const name = document.getElementById('nameInput').value.trim();
+    const email = document.getElementById('emailInput').value.trim().toLowerCase();
+    const pass = document.getElementById('passInput').value;
+    if (!name || !email.endsWith('@gmail.com')) return showMsg('እባክዎ ስም እና ትክክለኛ Gmail ያስገቡ።');
+    if (pass.length < 8 || !/[A-Za-z]/.test(pass) || !/\d/.test(pass)) return showMsg('Strong Password ያስገቡ (ቢያንስ 8 ፊደላት እና ቁጥር)።');
+
+    if (window.socket) {
+      return window.socket.emit('member:register', { name, email, pass }, (res) => {
+        if (!res || !res.ok) return showMsg((res && res.error) || 'ምዝገባ አልተሳካም።');
+        finishRegistration(email);
+      });
+    }
+
+    if (db.users.some(u => u.email === email)) return showMsg('ይህ Gmail አስቀድሞ ተመዝግቧል።');
+    db.users.push({ name, email, pass, status: 'pending', note: '', lastMsgAt: 0 });
+    save();
+    finishRegistration(email);
+  }
+
+  // Always requires Gmail + Password login to enter inside
+  function loginMember() {
+    const email = document.getElementById('emailInput').value.trim().toLowerCase();
+    const pass = document.getElementById('passInput').value;
+    if (!email || !pass) return showMsg('እባክዎ Gmail እና Password ያስገቡ።');
+
+    if (window.socket) {
+      return window.socket.emit('member:login', { email, pass }, (res) => {
+        if (!res || !res.ok) return showMsg((res && res.error) || 'የተሳሳተ Gmail ወይም Password ነው።');
+        localStorage.setItem('kora_registered_device', '1');
+        localStorage.setItem('kora_last_email', email);
+        me = res.user;
+        showGate();
+      });
+    }
+
+    const u = db.users.find(x => x.email === email && x.pass === pass);
+    if (!u) return showMsg('የተሳሳተ Gmail ወይም Password ነው።');
+    if (u.status === 'pending') return showMsg('መለያዎ በ Pending ላይ ነው። አድሚን ሲፈቅድ ይገባሉ።');
+    localStorage.setItem('kora_registered_device', '1');
+    localStorage.setItem('kora_last_email', email);
+    me = u;
+    showGate();
+  }
+
+  function showGate() {
+    applyBg();
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('roomScreen').classList.add('hidden');
+    document.getElementById('gateScreen').classList.remove('hidden');
+
+    const title = document.getElementById('gateTitle');
+    const desc = document.getElementById('gateDesc');
+    const joinBtn = document.getElementById('joinBtn');
+
+    if (db.maintenance) {
+      title.textContent = 'Maintenance';
+      desc.textContent = 'ሲስተሙ በጥገና ላይ ነው። እባክዎ ትንሽ ቆይተው ይመለሱ።';
+      joinBtn.classList.add('hidden');
+    } else if (!db.partyOpen) {
+      title.textContent = 'ፓርቲ ዝግ ነው';
+      desc.textContent = 'ፓርቲው ተዘግቷል። አድሚኑ ሲከፍት "Join" ይመጣል።';
+      joinBtn.classList.add('hidden');
+    } else {
+      title.textContent = 'ፓርቲ ክፍት ነው';
+      desc.textContent = 'ወደ ክፍሉ ለመግባት "Join" ይጫኑ።';
+      joinBtn.classList.remove('hidden');
+    }
+  }
+
+  function enterRoom() {
+    applyBg();
+    document.getElementById('gateScreen').classList.add('hidden');
+    document.getElementById('roomScreen').classList.remove('hidden');
+    renderRoom();
+  }
+
+  function logoutMember() {
+    me = null;
+    document.getElementById('passInput').value = '';
+    setAuthMode('login');
+    document.getElementById('roomScreen').classList.add('hidden');
+    document.getElementById('gateScreen').classList.add('hidden');
+    document.getElementById('authScreen').classList.remove('hidden');
+  }
+
+  function addEmoji() { const i = document.getElementById('msgInput'); i.value += ' 👏😊🔥'; i.focus(); }
+
+  function sendRequest() {
+    const i = document.getElementById('msgInput');
+    const t = i.value.trim();
+    if (!t || !me) return;
+    i.value = '';
+    if (window.socket) {
+      window.socket.emit('user:note', { email: me.email, name: me.name, text: t });
+      document.getElementById('reqStatus').textContent = 'መልዕክትዎ ወደ ላይ (የስም List) ተልኳል።';
+      return;
+    }
+    const u = db.users.find(x => x.email === me.email);
+    if (u) {
+      u.note = t;
+      u.lastMsgAt = Date.now();
+    }
+    save();
+    renderNameList();
+    document.getElementById('reqStatus').textContent = 'መልዕክትዎ ወደ ላይ (የስም List) ተልኳል።';
+  }
+
+  function renderNameList() {
+    const approved = db.users.filter(u => u.status === 'approved');
+    const sorted = [...approved].sort((a, b) => (b.lastMsgAt || 0) - (a.lastMsgAt || 0));
+    document.getElementById('activeCount').textContent = approved.length;
+    document.getElementById('nameList').innerHTML = sorted.map(u => `
+      <div class="list-row">
+        <div>
+          <div>👤 <strong>${u.name}</strong></div>
+          ${u.note ? `<div class="msg-line">${u.note}</div>` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function takeSeat(seatId) {
+    if (!me) return;
+    if (window.socket) {
+      return window.socket.emit('member:takeSeat', { seatId, userName: me.name }, (res) => {
+        if (!res) return;
+        if (!res.ok) {
+          document.getElementById('reqStatus').textContent = res.error || 'መግባት አልተቻለም።';
+          return;
+        }
+        document.getElementById('reqStatus').textContent = res.message || '';
+        if (res.seated && res.seatId) startMemberVoice(res.seatId);
+      });
+    }
+    const target = db.seats.find(s => s.id === seatId);
+    if (!target) return;
+    if (target.locked) {
+      document.getElementById('reqStatus').textContent = 'ይህ ወንበር ተቆልፏል (Locked)።';
+      return;
+    }
+    if (target.occupant && target.occupant !== me.name) {
+      document.getElementById('reqStatus').textContent = 'ይህ ወንበር ተይዟል (Occupied)።';
+      return;
+    }
+    // If already sitting in another seat, free old seat first
+    db.seats.forEach(s => {
+      if (s.occupant === me.name) s.occupant = null;
+    });
+    if (target.occupant === me.name) {
+      // Clicking own seat stands up
+      target.occupant = null;
+      document.getElementById('reqStatus').textContent = 'ከወንበር ወጥተዋል።';
+    } else {
+      target.occupant = me.name;
+      document.getElementById('reqStatus').textContent = `ወንበር ${target.id} ላይ ገብተዋል።`;
+      startMemberVoice(target.id);
+    }
+    save();
+    renderRoom();
+  }
+
+  function renderRoom() {
+    document.getElementById('seatsGrid').innerHTML = db.seats.map(s => {
+      const isAvail = !s.occupant && !s.locked;
+      const isMine = me && s.occupant === me.name;
+      const cls = `seat-slot ${s.occupant ? 'occupied' : ''} ${s.locked ? 'locked' : ''} ${(isAvail || isMine) ? 'available' : ''}`;
+      const icon = s.locked ? '🔒' : (s.occupant ? (s.muted ? '🔇' : '🎙️') : '○');
+      const clickAttr = (!s.locked && (!s.occupant || isMine)) ? `onclick="takeSeat(${s.id})"` : '';
+      return `
+        <div class="${cls}" ${clickAttr}>
+          <div class="seat-ring">
+            ${s.occupant ? s.occupant.slice(0,2) : '0'}
+            <span class="seat-icon">${icon}</span>
+          </div>
+          <div class="seat-label">${s.occupant || 'ወንበር ' + s.id}</div>
+        </div>`;
+    }).join('');
+    renderNameList();
+    syncSelfVoiceUI();
+  }
+
+  (function initAuthView() {
+    const hasRegistered = localStorage.getItem('kora_registered_device') === '1';
+    const lastEmail = localStorage.getItem('kora_last_email') || '';
+    if (lastEmail) document.getElementById('emailInput').value = lastEmail;
+    setAuthMode(hasRegistered ? 'login' : 'register');
+  })();
+  applyBg();
+</script>
+<script>
+
+  let selfMuted = false;
+
+  function syncSelfVoiceUI() {
+    const btn = document.getElementById('selfMuteBtn');
+    const lbl = document.getElementById('mySeatLabel');
+    if (!btn || !lbl) return;
+    const mySeat = db.seats.find(s => me && s.occupant === me.name);
+    if (!mySeat) {
+      lbl.textContent = 'ወንበር አልተያዘም (ወንበር ይንኩ)';
+      btn.disabled = true;
+      btn.textContent = '🔇 Mute';
+      btn.className = 'secondary sm';
+      return;
+    }
+    if (mySeat.forceMuted) {
+      lbl.textContent = `ወንበር ${mySeat.id} — በአድሚን ተዘግቷል (Force Muted)`;
+      btn.disabled = true;
+      btn.textContent = '🔇 Force Muted';
+      btn.className = 'danger sm';
+      return;
+    }
+    selfMuted = !!mySeat.muted;
+    lbl.textContent = `ወንበር ${mySeat.id} — ${selfMuted ? 'Muted' : 'Unmuted'}`;
+    btn.disabled = false;
+    btn.textContent = selfMuted ? '🔊 Unmute' : '🔇 Mute';
+    btn.className = selfMuted ? 'warning sm' : 'success sm';
+  }
+
+  function toggleSelfMute() {
+    if (!me) return;
+    const mySeat = db.seats.find(s => s.occupant === me.name);
+    if (!mySeat) return;
+    if (mySeat.forceMuted) {
+      document.getElementById('reqStatus').textContent = 'አድሚኑ ማይክሮፎንዎን ዘግቶታል (Admin Force Mute)።';
+      return;
+    }
+    const applyMuteState = (muted) => {
+      selfMuted = !!muted;
+      if (localAudioStream) {
+        localAudioStream.getAudioTracks().forEach(t => { t.enabled = !selfMuted; });
+      }
+      mySeat.muted = selfMuted;
+      save();
+      renderRoom();
+      syncSelfVoiceUI();
+      document.getElementById('reqStatus').textContent = selfMuted ? 'ማይክሮፎንዎን ዘግተዋል።' : 'ማይክሮፎንዎን ከፍተዋል።';
+    };
+    if (window.socket) {
+      window.socket.emit('member:toggleSelfMute', { seatId: mySeat.id, userName: me.name }, (res) => {
+        if (!res || !res.ok) {
+          document.getElementById('reqStatus').textContent = (res && res.error) || 'መቀየር አልተቻለም።';
+          return;
+        }
+        applyMuteState(res.muted);
+      });
+    } else {
+      applyMuteState(!mySeat.muted);
+    }
+  }
+
+  // --- Live Backend (Socket.io) + WebRTC Voice Bridge ---
+  window.socket = window.KORA_BACKEND_URL ? io(window.KORA_BACKEND_URL, { transports: ['websocket', 'polling'] }) : null;
+  const socket = window.socket;
+  let localAudioStream = null;
+  const peerConnections = {};
+
+  function bindMemberSocket() {
+    if (!socket) return;
+    socket.on('state:sync', (serverState) => {
+      db = {
+        ...db,
+        maintenance: serverState.maintenance,
+        partyOpen: serverState.partyOpen,
+        bg: serverState.bg,
+        users: serverState.users,
+        seats: serverState.seats
+      };
+      save();
+      applyBg();
+      if (me && !document.getElementById('gateScreen').classList.contains('hidden')) showGate();
+      if (me && !document.getElementById('roomScreen').classList.contains('hidden')) {
+        if (db.maintenance || !db.partyOpen) showGate();
+        else renderRoom();
+      }
+    });
+
+    socket.on('webrtc:muteState', ({ seatId, muted, forceMuted }) => {
+      const mySeat = db.seats.find(s => me && s.occupant === me.name);
+      if (mySeat && mySeat.id === seatId) {
+        mySeat.muted = !!muted;
+        if (typeof forceMuted === 'boolean') mySeat.forceMuted = forceMuted;
+        if (localAudioStream) {
+          localAudioStream.getAudioTracks().forEach(t => { t.enabled = !muted; });
+        }
+        renderRoom();
+        syncSelfVoiceUI();
+        document.getElementById('reqStatus').textContent = forceMuted
+          ? 'አድሚኑ ማይክሮፎንዎን ዘግቶታል (Muted)።'
+          : (muted ? 'ማይክሮፎንዎ ተዘግቷል።' : 'ማይክሮፎንዎ ክፍት ነው (Unmuted)።');
+      }
+    });
+  }
+
+  async function startMemberVoice(seatId) {
+    if (!socket) return;
+    try {
+      localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const seat = db.seats.find(s => s.id === seatId);
+      if (seat && seat.muted) {
+        localAudioStream.getAudioTracks().forEach(t => { t.enabled = false; });
+      }
+      socket.emit('webrtc:joinAudio', { seatId, userName: me ? me.name : 'Member' });
+    } catch {
+      document.getElementById('reqStatus').textContent = 'የድምጽ WebRTC ለመጠቀም ማይክሮፎን ፈቃድ ያስፈልጋል።';
+    }
+  }
+
+  function createMemberPeerConnection(peerId) {
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+    });
+    if (localAudioStream) {
+      localAudioStream.getTracks().forEach(track => pc.addTrack(track, localAudioStream));
+    }
+    pc.onicecandidate = (event) => {
+      if (event.candidate && socket) {
+        socket.emit('webrtc:iceCandidate', { to: peerId, candidate: event.candidate });
+      }
+    };
+    pc.ontrack = (event) => {
+      const audio = document.createElement('audio');
+      audio.srcObject = event.streams[0];
+      audio.autoplay = true;
+      audio.playsInline = true;
+      document.body.appendChild(audio);
+    };
+    peerConnections[peerId] = pc;
+    return pc;
+  }
+
+  if (socket) {
+    bindMemberSocket();
+    socket.on('webrtc:peerJoined', async ({ peerId }) => {
+      const mySeat = db.seats.find(s => me && s.occupant === me.name);
+      if (!mySeat) return;
+      const pc = createMemberPeerConnection(peerId);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit('webrtc:offer', { to: peerId, offer, seatId: mySeat.id, userName: me.name });
+    });
+    socket.on('webrtc:offer', async ({ from, offer }) => {
+      const pc = createMemberPeerConnection(from);
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit('webrtc:answer', { to: from, answer });
+    });
+    socket.on('webrtc:answer', async ({ from, answer }) => {
+      const pc = peerConnections[from];
+      if (pc) await pc.setRemoteDescription(new RTCSessionDescription(answer));
+    });
+    socket.on('webrtc:iceCandidate', async ({ from, candidate }) => {
+      const pc = peerConnections[from];
+      if (pc && candidate) await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => null);
+    });
+    socket.on('webrtc:peerLeft', ({ peerId }) => {
+      if (peerConnections[peerId]) {
+        peerConnections[peerId].close();
+        delete peerConnections[peerId];
+      }
+    });
+  }
+</script>
+</body>
+</html>

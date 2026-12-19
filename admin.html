@@ -1,1283 +1,572 @@
 <!DOCTYPE html>
-<html lang="am" class="dark">
+<html lang="am">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KORA MEETING - Owner & Admin Control</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Ethiopic:wght@400;600;700&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Noto Sans Ethiopic', 'Inter', sans-serif; background:#03050a; color:#f4f4f5; }
-    @keyframes pulse-ring {
-      0% { transform: scale(0.95); opacity: 0.9; }
-      70% { transform: scale(1.22); opacity: 0; }
-      100% { transform: scale(1.25); opacity: 0; }
-    }
-    .speaking-ring::before {
-      content:''; position:absolute; inset:-4px; border-radius:9999px;
-      border:2.5px solid #0ea5e9; animation:pulse-ring 1.6s infinite; pointer-events:none;
-    }
-    ::-webkit-scrollbar { width:4px; }
-    ::-webkit-scrollbar-thumb { background:#1e293b; border-radius:9999px; }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>KORA Meeting - Admin</title>
+<style>
+  :root {
+    --card: rgba(17, 24, 39, 0.84);
+    --border: rgba(255, 255, 255, 0.15);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #6366f1;
+    --danger: #ef4444;
+    --success: #10b981;
+    --warning: #f59e0b;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: linear-gradient(135deg, #0b1020 0%, #141e30 50%, #243b55 100%);
+    background-size: cover; background-position: center; background-attachment: fixed;
+    color: var(--text); display: flex; flex-direction: column;
+  }
+  .glass { background: var(--card); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--border); border-radius: 16px; }
+  button {
+    border: none; border-radius: 10px; padding: 9px 13px; font-weight: 600;
+    cursor: pointer; transition: 0.2s; color: white; white-space: nowrap;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  }
+  button:hover { opacity: 0.92; }
+  button.secondary { background: rgba(255,255,255,0.12); color: var(--text); }
+  button.danger { background: var(--danger); }
+  button.success { background: var(--success); }
+  button.warning { background: var(--warning); color: #111; }
+  button.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+  input, select { width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--border); background: rgba(15, 23, 42, 0.85); color: var(--text); outline: none; font-size: 14px; }
+  .hidden { display: none !important; }
+
+  .auth-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .auth-card { width: 100%; max-width: 390px; padding: 24px; }
+  .logo-badge { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
+  .logo-dot { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: grid; place-items: center; font-weight: 900; flex-shrink: 0; }
+  .field { margin: 14px 0; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .err { color: #fecaca; background: rgba(239,68,68,0.2); border: 1px solid rgba(239,68,68,0.4); padding: 9px; border-radius: 8px; font-size: 13px; margin-top: 10px; }
+
+  header { padding: 10px 14px; margin: 8px 8px 0 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .header-left { display: flex; align-items: center; gap: 8px; }
+  .meeting-id { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(56,189,248,0.18); border: 1px solid rgba(56,189,248,0.35); color: #bae6fd; display: inline-flex; align-items: center; gap: 5px; }
+  .active-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); display: inline-block; }
+  .header-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+  main { flex: 1; padding: 8px; max-width: 1100px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .panel { padding: 10px; }
+  .panel-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 13px; font-weight: 700; }
+
+  /* Strictly 6 columns across x 3 rows down fitting cleanly on screen */
+  .seats-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(3, auto);
+    gap: 6px;
+    width: 100%;
+  }
+  .seat-slot { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+  .seat-ring {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.4);
+    background: rgba(15, 23, 42, 0.6);
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 13px;
+    position: relative;
+  }
+  @media (min-width: 640px) {
+    .seat-ring { width: 62px; height: 62px; font-size: 16px; }
+  }
+  .seat-slot.occupied .seat-ring {
+    border-color: var(--accent);
+    background: radial-gradient(circle at 30% 30%, rgba(56,189,248,0.38), rgba(99,102,241,0.45));
+  }
+  .seat-slot.locked .seat-ring {
+    border-color: var(--danger);
+    background: rgba(239, 68, 68, 0.18);
+  }
+  .seat-icon {
+    position: absolute; bottom: -3px; right: -3px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #0f172a; border: 1px solid var(--border);
+    font-size: 10px; display: grid; place-items: center;
+  }
+  .seat-label { font-size: 10px; margin-top: 4px; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .seat-slot.occupied .seat-label { color: var(--text); font-weight: 600; }
+  .seat-slot { cursor: pointer; }
+  .seat-slot:hover .seat-ring { border-color: var(--accent); transform: scale(1.05); transition: 0.15s; }
+  .seat-menu-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  .seat-menu-btns button { width: 100%; padding: 11px; font-size: 14px; }
+
+  .list-box { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; }
+  .list-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 8px 12px; border-radius: 10px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+    font-size: 13px;
+  }
+  .msg-line { font-size: 12px; color: #7dd3fc; margin-top: 3px; font-weight: 600; }
+
+  .msg-bar { display: flex; gap: 8px; align-items: center; }
+  .emoji-btn { width: 42px; height: 40px; padding: 0; font-size: 17px; flex-shrink: 0; }
+  .send-btn { width: 46px; height: 40px; padding: 0; font-size: 15px; flex-shrink: 0; }
+
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+  .modal { width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto; padding: 20px; }
+  .modal-section { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+  .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; margin-right: 4px; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+</style>
+<script>
+  // Set your Render backend URL here, e.g. https://kora-meeting-backend.onrender.com
+  window.KORA_BACKEND_URL = window.KORA_BACKEND_URL || '';
+</script>
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+
 </head>
-<body class="min-h-screen flex justify-center bg-[#03050a]">
-<div class="w-full max-w-md min-h-screen bg-[#080d1a] flex flex-col border-x border-sky-950/60 shadow-2xl relative">
+<body>
 
-  <!-- ADMIN PIN LOGIN SCREEN -->
-  <div id="admin-pin-screen" class="fixed inset-0 z-50 bg-[#050811] flex items-center justify-center p-5">
-    <div class="w-full max-w-sm bg-[#0b1222] border border-amber-500/40 rounded-3xl p-6 space-y-5 shadow-2xl text-center">
-      <div class="space-y-1.5">
-        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-amber-500/20 to-sky-500/20 border border-amber-400/50 flex items-center justify-center text-3xl shadow-lg">🔐</div>
-        <h1 class="text-base font-extrabold text-white tracking-wide">KORA ADMIN CONTROL</h1>
-        <p class="text-[11px] text-amber-400">በ PIN ብቻ የሚከፈት የአስተዳዳሪ ክፍል</p>
+  <div id="adminLoginScreen" class="auth-wrap">
+    <div class="auth-card glass">
+      <div class="logo-badge"><div class="logo-dot">K</div> KORA Admin</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px;">የአስተዳዳሪ መግቢያ (PIN)</div>
+      <div class="field">
+        <label>PIN ኮድ ያስገቡ (Default: 1234)</label>
+        <input id="pinInput" type="password" inputmode="numeric" placeholder="••••" onkeydown="if(event.key==='Enter') loginAdmin()" />
       </div>
+      <button style="width:100%" onclick="loginAdmin()">ግባ (Admin Login)</button>
+      <div id="pinErr" class="err hidden"></div>
+    </div>
+  </div>
 
-      <form onsubmit="handlePinLogin(event)" class="space-y-4">
+  <div id="adminApp" class="hidden">
+    <header class="glass">
+      <div class="header-left">
+        <div class="logo-dot">K</div>
         <div>
-          <input id="admin-pin-input" type="password" inputmode="numeric" maxlength="8" required placeholder="••••••"
-            class="w-full text-center tracking-[0.5em] text-xl font-extrabold bg-[#060a14] border border-sky-800/80 rounded-2xl px-4 py-3 text-amber-300 focus:outline-none focus:border-amber-400" />
-          <p id="pin-status-msg" class="text-[10px] text-zinc-400 mt-2">የራስዎን Admin PIN ያስገቡ (በመጀመሪያ: 123456)</p>
+          <div style="font-weight:800;font-size:15px;">KORA Meeting (Admin)</div>
+          <div class="meeting-id"><span class="active-dot"></span> Active አባላት: <strong id="activeCount">0</strong></div>
         </div>
-        <button id="pin-login-btn" type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-extrabold text-xs shadow-lg shadow-amber-500/20 transition">
-          በ PIN ግባ ›
-        </button>
-      </form>
-    </div>
+      </div>
+      <div class="header-actions">
+        <button id="recBtn" class="secondary sm" onclick="toggleRecord()">⏺ Record</button>
+        <button id="partyBtn" class="success sm" onclick="toggleParty()">ፓርቲ ክፈት</button>
+        <button class="secondary sm" onclick="openSettings()">⚙ Setting</button>
+        <button class="danger sm" onclick="logoutAdmin()">X ውጣ</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel glass">
+        <div class="panel-title">
+          <span>ወንበሮች (6 × 3 = 18)</span>
+          <span id="partyStatusText" style="font-size:11px;color:var(--accent);"></span>
+        </div>
+        <div id="seatsGrid" class="seats-grid"></div>
+      </section>
+
+      <section class="panel glass">
+        <div class="panel-title"><span>የስም List</span></div>
+        <div id="nameList" class="list-box"></div>
+      </section>
+
+      <section class="panel glass">
+        <div class="msg-bar">
+          <input id="msgInput" type="text" placeholder="Message ይጻፉ..." onkeydown="if(event.key==='Enter') sendAdminMsg()" />
+          <button class="secondary emoji-btn" onclick="addEmoji()" title="Emoji">😊</button>
+          <button class="send-btn" onclick="sendAdminMsg()" title="Send">➤</button>
+        </div>
+      </section>
+    </main>
   </div>
 
-  <!-- TOP HEADER -->
-  <header class="bg-[#0b1222] border-b border-sky-900/50 px-3.5 py-2.5 flex items-center justify-between">
-    <div class="flex items-center gap-2.5">
-      <span id="role-crown-icon" class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-lg">👑</span>
-      <div>
-        <div class="flex items-center gap-1.5">
-          <h2 id="admin-display-name" class="text-xs font-extrabold text-white">ዋና ባለቤት (Owner)</h2>
-          <span id="admin-role-pill" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">OWNER</span>
-        </div>
-        <p id="admin-voice-status" class="text-[10px] text-sky-400">KORA MEETING • LIVE VOICE</p>
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal glass">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;">Admin Settings</h3>
+        <button class="secondary sm" onclick="closeSettings()">X</button>
       </div>
-    </div>
 
-    <div class="flex items-center gap-1.5">
-      <button onclick="openSettingsModal()" class="px-2.5 py-1.5 rounded-xl bg-sky-950 border border-sky-700/60 text-amber-300 text-[11px] font-bold relative hover:bg-sky-900 transition">
-        ⚙️ መቆጣጠሪያ
-        <span id="pending-badge" class="hidden absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
-      </button>
-      <button onclick="adminLogout()" title="ውጣ" class="w-8 h-8 rounded-xl bg-rose-950/70 hover:bg-rose-600 text-rose-300 hover:text-white font-bold text-xs flex items-center justify-center transition">
-        ✕
-      </button>
-    </div>
-  </header>
-
-  <!-- MASTER CONTROL STRIP -->
-  <div class="px-3 py-2 bg-[#0c1428] border-b border-sky-900/50 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-    <button id="party-toggle-btn" onclick="togglePartyOpen()" class="px-2.5 py-1.5 rounded-full font-bold transition">
-      🔒 ፓርቲ ክፈት
-    </button>
-
-    <button id="admin-voice-btn" onclick="toggleAdminStageVoice()" class="px-2.5 py-1.5 rounded-full font-bold bg-sky-950 border border-sky-600/50 text-sky-300 hover:bg-sky-900 transition" title="በፓርቲው ለሁሉም መናገር / ማዳመጥ">
-      🎙️ ድምጽ ክፈት
-    </button>
-
-    <button id="admin-speaker-btn" onclick="cycleAudioOutputMode()" class="px-2.5 py-1.5 rounded-full font-bold bg-indigo-950/80 border border-indigo-500/50 text-indigo-300 hover:bg-indigo-900 transition" title="Loudspeaker / Bluetooth / Default">
-      🔊 Speaker (Loud)
-    </button>
-
-    <button id="rec-toggle-btn" onclick="toggleAudioRecording()" class="px-2.5 py-1.5 rounded-full font-bold bg-zinc-800 border border-zinc-700 text-zinc-300 hover:border-rose-500 transition">
-      ⏺️ REC
-    </button>
-
-    <button id="maint-toggle-btn" onclick="toggleMaintenanceMode()" class="px-2.5 py-1.5 rounded-full font-bold bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 transition" title="Maintenance Mode">
-      🟢 App ON
-    </button>
-
-    <input id="admin-bg-input" type="file" accept="image/*" onchange="handleAdminBgUpload(event)" class="hidden" />
-    <button onclick="document.getElementById('admin-bg-input').click()" class="px-2.5 py-1.5 rounded-full font-bold bg-sky-950/80 border border-sky-600/50 text-sky-300 hover:bg-sky-900 transition" title="ሙሉ Background ፎቶ ቀይር">
-      🖼️ BG ፎቶ
-    </button>
-    <button id="clear-bg-btn" onclick="clearAdminBg()" class="hidden px-2 py-1.5 rounded-full font-bold bg-rose-950/70 border border-rose-500/40 text-rose-300 transition" title="BG ፎቶ አጥፋ">
-      ✕ BG
-    </button>
-  </div>
-
-  <!-- MAIN CONTENT -->
-  <main class="flex-1 overflow-y-auto p-3 space-y-3">
-
-    <!-- 1. STAGE SEATS GRID -->
-    <section class="bg-[#0c1428] rounded-2xl p-3 border border-sky-900/50 shadow-inner">
-      <div class="flex items-center justify-between mb-2.5 px-1 gap-1">
-        <span class="text-[11px] font-bold text-sky-300">ወንበሮች (<span id="on-stage-count">0</span>/<span id="total-stage-count">12</span>)</span>
-        <div class="flex items-center gap-1.5">
-          <button onclick="toggleAllSeatsLock(true)" title="ሁሉንም ቆልፍ" class="px-1.5 py-0.5 rounded bg-rose-950/70 border border-rose-500/40 text-rose-300 text-[10px] font-bold">🔒 Lock</button>
-          <button onclick="toggleAllSeatsLock(false)" title="ሁሉንም ክፈት" class="px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">🔓 Unlock</button>
-          <div id="owner-seat-controls" class="flex items-center gap-1 pl-1 border-l border-sky-900">
-            <button onclick="changeSeatCount(-1)" class="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 font-bold text-xs flex items-center justify-center">-</button>
-            <button onclick="changeSeatCount(1)" class="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 font-bold text-xs flex items-center justify-center">+</button>
+      <div class="modal-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div>
+            <strong>Maintenance Mode</strong>
+            <div style="font-size:12px;color:var(--muted);">OFF ሲሆን ለአባላት "Maintenance" ይላቸዋል</div>
           </div>
+          <button id="maintBtn" onclick="toggleMaint()">ON</button>
         </div>
       </div>
-      <div id="admin-seats-grid" class="grid grid-cols-6 gap-2"></div>
-    </section>
 
-    <!-- 2. STAGE REQUESTS -->
-    <section id="stage-requests-box" class="hidden bg-amber-950/35 border border-amber-500/50 rounded-2xl p-2.5 space-y-2">
-      <div class="flex items-center justify-between">
-        <span class="text-[11px] font-extrabold text-amber-300">🙋 ወደ መድረክ መግባት የጠየቁ</span>
-        <span id="req-count-pill" class="text-[10px] bg-amber-500 text-black font-bold px-2 py-0.5 rounded-full">0</span>
-      </div>
-      <div id="stage-requests-list" class="space-y-1.5"></div>
-    </section>
-
-    <!-- 3. PARTY MEMBERS VERTICAL LIST -->
-    <section class="bg-[#0c1428] rounded-2xl p-3 border border-sky-900/50 space-y-2">
-      <div class="flex items-center justify-between px-1">
-        <span class="text-[11px] font-bold text-white">በፓርቲው ውስጥ ያሉ አባላት</span>
-        <span id="party-members-count" class="text-[10px] text-sky-400 font-semibold">0</span>
-      </div>
-      <div id="vertical-members-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
-    </section>
-
-    <!-- 4. ROOM CHAT -->
-    <section class="bg-[#0c1428] rounded-2xl p-3 border border-sky-900/50 space-y-2">
-      <span class="text-[11px] font-bold text-zinc-300 block px-1">የስብሰባ ክፍል መልዕክቶች</span>
-      <div id="admin-chat-feed" class="space-y-1.5 max-h-36 overflow-y-auto"></div>
-      <form onsubmit="sendAdminChat(event)" class="flex gap-1.5 pt-1">
-        <input id="admin-chat-input" type="text" placeholder="መልዕክት ይጻፉ..." class="flex-1 bg-[#060a14] border border-sky-900/60 rounded-full px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400" />
-        <button type="submit" class="px-3.5 py-1.5 rounded-full bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">ላክ</button>
-      </form>
-    </section>
-
-  </main>
-
-  <!-- MODAL: GOVERNANCE -->
-  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
-    <div class="bg-[#0d1528] border border-sky-800/70 w-full max-w-md rounded-2xl p-4 max-h-[90vh] flex flex-col space-y-3 text-xs">
-      <div class="flex items-center justify-between border-b border-sky-900/60 pb-2">
-        <h3 class="font-bold text-white text-sm">የአስተዳዳሪ ቁጥጥር እና ፈቃድ መስጫ</h3>
-        <button onclick="closeSettingsModal()" class="w-7 h-7 rounded-full bg-zinc-800 hover:bg-rose-600 text-white font-bold flex items-center justify-center">✕</button>
+      <div class="modal-section">
+        <strong>የፓርቲ Background (አንተ ብቻ)</strong>
+        <select id="bgSelect" style="margin-top:8px;" onchange="setBg(this.value)">
+          <option value="default">Default Dark Tech</option>
+          <option value="ocean">Deep Ocean Blue</option>
+          <option value="purple">Neon Galaxy</option>
+          <option value="emerald">Emerald Night</option>
+        </select>
       </div>
 
-      <div class="flex-1 overflow-y-auto space-y-3 pr-1">
-        <div id="owner-add-admin-box" class="bg-[#080e1c] p-3 rounded-xl border border-amber-500/40 space-y-2.5">
-          <span class="font-bold text-amber-300 block">👑 አዲስ Admin በ PIN ጨምር እና የሥራ ድርሻ ስጥ</span>
-          <div class="grid grid-cols-2 gap-1.5">
-            <input id="new-admin-name" type="text" placeholder="የ Admin ስም..." class="bg-[#0d162b] border border-sky-900 rounded-lg px-2.5 py-1.5 text-white focus:outline-none" />
-            <input id="new-admin-pin" type="text" inputmode="numeric" maxlength="8" placeholder="PIN (ምሳሌ 112233)" class="bg-[#0d162b] border border-sky-900 rounded-lg px-2.5 py-1.5 text-amber-300 font-bold focus:outline-none" />
-          </div>
-
-          <div class="bg-[#0d162b] p-2 rounded-lg space-y-1 text-[11px] text-zinc-300">
-            <p class="text-[10px] text-sky-400 font-bold mb-1">የሚሠራው የሥራ ሁኔታ (Tasks):</p>
-            <label class="flex items-center gap-1.5 cursor-pointer">
-              <input id="perm-party" type="checkbox" checked class="accent-sky-500" />
-              <span>ፓርቲ መክፈትና መዝጋት (Open/Close Party)</span>
-            </label>
-            <label class="flex items-center gap-1.5 cursor-pointer">
-              <input id="perm-stage" type="checkbox" checked class="accent-sky-500" />
-              <span>አባላትን Mute/Unmute፣ ከወንበር ማስወጣት እና Remove</span>
-            </label>
-            <label class="flex items-center gap-1.5 cursor-pointer">
-              <input id="perm-approve" type="checkbox" checked class="accent-sky-500" />
-              <span>አዲስ አባላትን Approve ማድረግ</span>
-            </label>
-            <label class="flex items-center gap-1.5 cursor-pointer">
-              <input id="perm-rec" type="checkbox" checked class="accent-sky-500" />
-              <span>ስብሰባ መቅዳት (REC Auto-Download)</span>
-            </label>
-          </div>
-
-          <button onclick="addNewPinAdmin()" class="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-extrabold">
-            + Admin በ PIN ፍጠር
-          </button>
-
-          <div id="pin-admins-list" class="space-y-1.5 pt-1"></div>
+      <div class="modal-section">
+        <strong>አዲስ አድሚን PIN ጨምር</strong>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <input id="newPin" type="text" placeholder="አዲስ PIN" />
+          <button onclick="addPin()">ጨምር</button>
         </div>
+      </div>
 
-        <div id="member-approval-section" class="bg-[#080e1c] p-3 rounded-xl border border-sky-500/40 space-y-2">
-          <span class="font-bold text-sky-300 block">✅ አዲስ አባላትን Approve / Block አድርግ</span>
-          <div id="approval-queue-list" class="space-y-1.5"></div>
-        </div>
-
-        <div id="owner-pin-change-box" class="bg-[#080e1c] p-3 rounded-xl border border-zinc-800 space-y-2">
-          <span class="font-bold text-zinc-300 block">🔑 የራስዎን (Owner) PIN ቀይር</span>
-          <div class="flex gap-1.5">
-            <input id="update-owner-pin-input" type="text" inputmode="numeric" maxlength="8" placeholder="አዲስ PIN..." class="flex-1 bg-[#0d162b] border border-sky-900 rounded-lg px-2.5 py-1.5 text-white" />
-            <button onclick="updateOwnerPin()" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold">ቀይር</button>
-          </div>
-        </div>
+      <div class="modal-section">
+        <strong>Pending አባላት (Approve)</strong>
+        <div id="pendingList" class="list-box" style="margin-top:8px;"></div>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: SPEAKER ACTION -->
-  <div id="speaker-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="bg-[#0d1528] border border-sky-700 w-full max-w-xs rounded-2xl p-4 space-y-2.5 text-xs">
-      <div class="flex justify-between items-center border-b border-sky-900 pb-2">
-        <h4 id="speaker-modal-title" class="font-bold text-white"></h4>
-        <button onclick="document.getElementById('speaker-modal').classList.add('hidden')" class="w-6 h-6 rounded-full bg-zinc-800 text-white font-bold flex items-center justify-center">✕</button>
+  <!-- Seat Action Modal (opens when Admin taps any seat) -->
+  <div id="seatModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeSeatMenu()">
+    <div class="modal glass" style="max-width:340px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 id="seatModalTitle" style="margin:0;">ወንበር</h3>
+        <button class="secondary sm" onclick="closeSeatMenu()">X</button>
       </div>
-      <div id="speaker-modal-actions" class="space-y-2"></div>
+      <div id="seatModalSub" style="font-size:13px;color:var(--muted);margin-top:6px;"></div>
+      <div id="seatMenuBtns" class="seat-menu-btns"></div>
     </div>
   </div>
 
-  <div id="remote-audio-sink" class="hidden"></div>
-  <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#0f1b36] border border-sky-500 text-white text-xs px-4 py-2 rounded-full shadow-lg text-center max-w-[90%]"></div>
-</div>
-
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getDatabase, ref, onValue, set, push, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-
-  const app = initializeApp({
-    databaseURL: "https://kora-meeting-549b3-default-rtdb.firebaseio.com"
-  });
-  const db = getDatabase(app);
-  const stateRef = ref(db, "kora_state");
-
-  const RTC_CONFIG = {
-    iceServers: [
-      { urls: "stun:stun.l.google.com:19302" },
-      { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "stun:stun2.l.google.com:19302" }
-    ]
+<script>
+  const DEFAULT_DATA = {
+    maintenance: false,
+    partyOpen: false,
+    bg: 'default',
+    adminPins: ['1234'],
+    users: [
+      { name: 'አበበ', email: 'abebe@gmail.com', pass: 'Strong@123', status: 'approved', note: '', lastMsgAt: 0 },
+      { name: 'ከበደ', email: 'kebede@gmail.com', pass: 'Strong@123', status: 'approved', note: '', lastMsgAt: 0 },
+      { name: 'ዳዊት', email: 'dawit@gmail.com', pass: 'Strong@123', status: 'pending', note: '', lastMsgAt: 0 }
+    ],
+    seats: Array.from({ length: 18 }, (_, i) => ({ id: i + 1, locked: false, muted: false, occupant: null }))
   };
 
-  function defaultState() {
-    return {
-      maintenanceMode: false,
-      partyOpen: false,
-      totalSeats: 12,
-      lockedSeats: [],
-      bgImage: null,
-      isRecording: false,
-      admins: [
-        {
-          id: 'ADM-OWNER',
-          name: 'ዋና ባለቤት (Owner)',
-          pin: '123456',
-          isOwner: true,
-          perms: { party: true, stage: true, approve: true, rec: true }
-        }
-      ],
-      users: [],
-      messages: [
-        { sender: 'System', text: 'የኮራ አስተዳዳሪ ክፍል ዝግጁ ነው።', isSystem: true }
-      ],
-      directMessages: {}
+  let db = JSON.parse(localStorage.getItem('kora_db_v11')) || DEFAULT_DATA;
+  let mediaRecorder = null, chunks = [], recording = false;
+
+  function save() { localStorage.setItem('kora_db_v11', JSON.stringify(db)); }
+  window.addEventListener('storage', () => { db = JSON.parse(localStorage.getItem('kora_db_v11')) || db; renderAll(); });
+
+  function applyBg() {
+    const bgs = {
+      default: 'linear-gradient(135deg, #0b1020 0%, #141e30 50%, #243b55 100%)',
+      ocean: 'linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)',
+      purple: 'linear-gradient(135deg, #1a0b2e 0%, #311b92 50%, #0f172a 100%)',
+      emerald: 'linear-gradient(135deg, #022c22 0%, #064e3b 50%, #0f172a 100%)'
     };
+    document.body.style.background = bgs[db.bg] || bgs.default;
+    document.getElementById('bgSelect').value = db.bg;
   }
 
-  function normalizeState(raw) {
-    const base = defaultState();
-    if (!raw || typeof raw !== 'object') return base;
-    return {
-      ...base,
-      ...raw,
-      lockedSeats: Array.isArray(raw.lockedSeats) ? raw.lockedSeats : [],
-      admins: Array.isArray(raw.admins) && raw.admins.length ? raw.admins : base.admins,
-      users: Array.isArray(raw.users) ? raw.users : [],
-      messages: Array.isArray(raw.messages) ? raw.messages : base.messages,
-      directMessages: raw.directMessages && typeof raw.directMessages === 'object' ? raw.directMessages : {}
-    };
-  }
-
-  let state = defaultState();
-  let dbInitialized = false;
-  let activeAdminId = null;
-  let mediaRecorder = null;
-  let recordedChunks = [];
-
-  let localStageStream = null;
-  let adminStageMicOn = false;
-  let audioOutputMode = 'speaker';
-  let loudCtx = null;
-  const boostedStreams = new Map();
-  const peerConnections = new Map();
-  const pendingCandidates = new Map();
-  const processedSignalIds = new Set();
-  let signalListenerStarted = false;
-
-  async function saveState() {
-    try {
-      await set(stateRef, state);
-    } catch (err) {
-      console.error(err);
-      showToast('⚠️ መረጃ ወደ ሰርቨር መላክ አልተቻለም');
-    }
-  }
-
-  onValue(stateRef, (snapshot) => {
-    const val = snapshot.val();
-    if (!val) {
-      state = defaultState();
-      saveState();
-    } else {
-      state = normalizeState(val);
-    }
-    dbInitialized = true;
-    if (activeAdminId) {
-      renderAll();
-      syncStageVoiceConnections();
-      if (!document.getElementById('settings-modal').classList.contains('hidden')) {
-        renderPinAdminsList();
-        renderApprovalQueue();
-      }
-    }
-  });
-
-  function showToast(msg) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.remove('hidden');
-    clearTimeout(window._tt);
-    window._tt = setTimeout(() => t.classList.add('hidden'), 2800);
-  }
-
-  function unlockAudioContextAndElements() {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!loudCtx && AC) loudCtx = new AC();
-      if (loudCtx && loudCtx.state === 'suspended') {
-        loudCtx.resume().catch(() => {});
-      }
-    } catch (_) {}
-    document.querySelectorAll('#remote-audio-sink audio').forEach(el => {
-      el.muted = false;
-      el.volume = 1.0;
-      el.play().catch(() => {});
-    });
-  }
-
-  document.addEventListener('pointerdown', unlockAudioContextAndElements, { passive: true });
-  document.addEventListener('keydown', unlockAudioContextAndElements, { passive: true });
-
-  function getLoudBoostedStream(rawStream, key) {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!loudCtx && AC) loudCtx = new AC();
-      if (!loudCtx) return rawStream;
-      if (loudCtx.state === 'suspended') loudCtx.resume().catch(() => {});
-      if (boostedStreams.has(key)) return boostedStreams.get(key);
-
-      const src = loudCtx.createMediaStreamSource(rawStream);
-      const gain = loudCtx.createGain();
-      gain.gain.value = 2.2;
-      const dest = loudCtx.createMediaStreamDestination();
-      src.connect(gain);
-      gain.connect(dest);
-      boostedStreams.set(key, dest.stream);
-      return dest.stream;
-    } catch (_) {
-      return rawStream;
-    }
-  }
-
-  window.handlePinLogin = async function(e) {
-    e.preventDefault();
-    unlockAudioContextAndElements();
-    const pinInput = document.getElementById('admin-pin-input');
-    const pin = String(pinInput.value || '').trim();
-
-    if (!dbInitialized) {
-      showToast('⏳ ከሰርቨር ጋር በመገናኘት ላይ ነው... ትንሽ ይጠብቁ');
-      return;
-    }
-
-    const admin = state.admins.find(a => String(a.pin).trim() === pin);
-    if (!admin) {
-      const statusEl = document.getElementById('pin-status-msg');
-      if (statusEl) {
-        statusEl.textContent = '⛔ PIN ትክክል አይደለም (የመጀመሪያ Owner PIN: 123456)';
-        statusEl.className = 'text-[10px] text-rose-400 mt-2 font-bold';
-      }
-      showToast('⛔ ትክክለኛ PIN አይደለም!');
-      return;
-    }
-    activeAdminId = admin.id;
-    pinInput.value = '';
-    document.getElementById('admin-pin-screen').classList.add('hidden');
-    startSignalListener();
-    renderAll();
-    syncStageVoiceConnections();
-  };
-
-  window.adminLogout = function() {
-    if (state.isRecording) stopAndDownloadRecording();
-    stopStageVoice();
-    activeAdminId = null;
-    document.getElementById('admin-pin-screen').classList.remove('hidden');
-  };
-
-  function getActiveAdmin() {
-    return state.admins.find(a => a.id === activeAdminId);
-  }
-
-  function sanitizeKey(s) {
-    return String(s || '').replace(/[.#$/[\]@]/g, '_');
-  }
-
-  function getAdminPeerId() {
-    return `admin_${activeAdminId || 'owner'}`;
-  }
-
-  async function applyAudioOutputToElements() {
-    unlockAudioContextAndElements();
-    const audioEls = Array.from(document.querySelectorAll('#remote-audio-sink audio'));
-    for (const el of audioEls) {
-      el.muted = false;
-      el.volume = 1.0;
-      el.play().catch(() => {});
-      if (typeof el.setSinkId === 'function' && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-        try {
-          const devices = await navigator.mediaDevices.enumerateDevices();
-          const outputs = devices.filter(d => d.kind === 'audiooutput');
-          let chosen = null;
-          if (audioOutputMode === 'bluetooth') {
-            chosen = outputs.find(d => /bluetooth|airpods|buds|headset|wireless/i.test(d.label));
-          } else if (audioOutputMode === 'speaker') {
-            chosen = outputs.find(d => /speaker|loudspeaker|built-in/i.test(d.label));
-          }
-          await el.setSinkId(chosen ? chosen.deviceId : '');
-        } catch (_) {}
-      }
-    }
-  }
-
-  window.cycleAudioOutputMode = async function() {
-    if (audioOutputMode === 'speaker') audioOutputMode = 'bluetooth';
-    else if (audioOutputMode === 'bluetooth') audioOutputMode = 'default';
-    else audioOutputMode = 'speaker';
-
-    await applyAudioOutputToElements();
-    renderAll();
-
-    if (audioOutputMode === 'speaker') showToast('🔊 Loudspeaker (Loud) ተመርጧል');
-    else if (audioOutputMode === 'bluetooth') showToast('🎧 Bluetooth / Earphone ተመርጧል');
-    else showToast('🔈 Default የመሣሪያ ድምጽ ተመርጧል');
-  };
-
-  async function ensureLocalMicForStage() {
-    unlockAudioContextAndElements();
-    if (localStageStream) {
-      localStageStream.getAudioTracks().forEach(t => { t.enabled = adminStageMicOn; });
-      return localStageStream;
-    }
-    try {
-      localStageStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false
-      });
-      localStageStream.getAudioTracks().forEach(t => { t.enabled = adminStageMicOn; });
-      return localStageStream;
-    } catch (err) {
-      console.warn('Mic access denied/unavailable:', err);
-      showToast('⚠️ የማይክሮፎን ፈቃድ ይስጡ (ድምጽ ለማሰማት)');
-      return null;
-    }
-  }
-
-  window.toggleAdminStageVoice = async function() {
-    if (!state.partyOpen) {
-      showToast('⚠️ መጀመሪያ ፓርቲውን ይክፈቱ');
-      return;
-    }
-    adminStageMicOn = !adminStageMicOn;
-    if (adminStageMicOn) {
-      const stream = await ensureLocalMicForStage();
-      if (!stream) {
-        adminStageMicOn = false;
-        renderAll();
+  function loginAdmin() {
+    const pin = document.getElementById('pinInput').value.trim();
+    const err = document.getElementById('pinErr');
+    const finishLogin = (ok) => {
+      if (!ok) {
+        err.textContent = 'የተሳሳተ PIN ኮድ ነው።';
+        err.classList.remove('hidden');
         return;
       }
-      for (const [remoteId, pc] of peerConnections.entries()) {
-        stream.getAudioTracks().forEach(track => {
-          const already = pc.getSenders().some(s => s.track && s.track.kind === 'audio');
-          if (!already) pc.addTrack(track, stream);
-        });
-        await createAndSendOffer(remoteId, pc, 'stage');
-      }
-      await applyAudioOutputToElements();
-      showToast('🎙️ በፓርቲው ለሁሉም መናገር ጀምረዋል (Loud)');
+      err.classList.add('hidden');
+      document.getElementById('adminLoginScreen').classList.add('hidden');
+      document.getElementById('adminApp').classList.remove('hidden');
+      renderAll();
+    };
+    if (window.socket) {
+      window.socket.emit('admin:login', { pin }, (res) => finishLogin(!!(res && res.ok)));
     } else {
-      if (localStageStream) {
-        localStageStream.getAudioTracks().forEach(t => { t.enabled = false; });
-      }
-      showToast('🔇 ማይክሮፎንዎ ተዘግቷል');
-    }
-    renderAll();
-  };
-
-  function stopStageVoice() {
-    adminStageMicOn = false;
-    if (localStageStream) {
-      localStageStream.getTracks().forEach(t => t.stop());
-      localStageStream = null;
-    }
-    for (const pc of peerConnections.values()) {
-      pc.close();
-    }
-    peerConnections.clear();
-    pendingCandidates.clear();
-    boostedStreams.clear();
-    document.getElementById('remote-audio-sink').innerHTML = '';
-  }
-
-  async function sendSignal(toPeerId, payload) {
-    const myId = getAdminPeerId();
-    const targetRef = ref(db, `kora_rtc_signals/${sanitizeKey(toPeerId)}/${sanitizeKey(myId)}`);
-    await push(targetRef, {
-      from: myId,
-      to: toPeerId,
-      ts: Date.now(),
-      ...payload
-    });
-  }
-
-  async function flushPendingCandidates(remoteId, pc) {
-    const list = pendingCandidates.get(remoteId) || [];
-    pendingCandidates.delete(remoteId);
-    for (const c of list) {
-      try {
-        await pc.addIceCandidate(new RTCIceCandidate(c));
-      } catch (_) {}
+      finishLogin(db.adminPins.includes(pin));
     }
   }
 
-  function getOrCreatePeerConnection(remoteId, mode = 'stage') {
-    if (peerConnections.has(remoteId)) return peerConnections.get(remoteId);
-    const pc = new RTCPeerConnection(RTC_CONFIG);
+  function logoutAdmin() {
+    document.getElementById('adminApp').classList.add('hidden');
+    document.getElementById('adminLoginScreen').classList.remove('hidden');
+    document.getElementById('pinInput').value = '';
+  }
 
-    if (localStageStream && adminStageMicOn) {
-      localStageStream.getAudioTracks().forEach(track => {
-        if (!pc.getSenders().some(s => s.track === track)) {
-          pc.addTrack(track, localStageStream);
-        }
+  function toggleParty() {
+    if (window.socket) return window.socket.emit('admin:toggleParty');
+    db.partyOpen = !db.partyOpen; save(); renderAll();
+  }
+  function toggleMaint() {
+    if (window.socket) return window.socket.emit('admin:toggleMaintenance');
+    db.maintenance = !db.maintenance; save(); renderSettings();
+  }
+  function setBg(v) {
+    if (window.socket) return window.socket.emit('admin:setBg', { bg: v });
+    db.bg = v; save(); applyBg();
+  }
+
+  function addPin() {
+    const p = document.getElementById('newPin').value.trim();
+    if (!p) return;
+    if (window.socket) {
+      return window.socket.emit('admin:addPin', { pin: p }, () => {
+        document.getElementById('newPin').value = '';
+        alert('PIN ተጨምሯል');
       });
     }
-
-    pc.ontrack = (event) => {
-      const stream = event.streams && event.streams[0];
-      if (!stream) return;
-      const loudStream = getLoudBoostedStream(stream, `adm_${remoteId}`);
-      let audioEl = document.getElementById(`audio_${sanitizeKey(remoteId)}`);
-      if (!audioEl) {
-        audioEl = document.createElement('audio');
-        audioEl.id = `audio_${sanitizeKey(remoteId)}`;
-        audioEl.autoplay = true;
-        audioEl.playsInline = true;
-        document.getElementById('remote-audio-sink').appendChild(audioEl);
-      }
-      audioEl.srcObject = loudStream;
-      applyAudioOutputToElements();
-      const st = document.getElementById('admin-voice-status');
-      if (st) st.textContent = '🔊 LIVE AUDIO CONNECTED (LOUD)';
-    };
-
-    pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        sendSignal(remoteId, {
-          type: 'candidate',
-          mode,
-          candidate: event.candidate.toJSON()
-        });
-      }
-    };
-
-    peerConnections.set(remoteId, pc);
-    return pc;
+    if (!db.adminPins.includes(p)) { db.adminPins.push(p); save(); document.getElementById('newPin').value = ''; alert('PIN ተጨምሯል'); }
   }
 
-  async function createAndSendOffer(remoteId, pc, mode = 'stage') {
-    const offer = await pc.createOffer({ offerToReceiveAudio: true });
-    await pc.setLocalDescription(offer);
-    await sendSignal(remoteId, {
-      type: 'offer',
-      mode,
-      sdp: pc.localDescription
-    });
+  function approveUser(email) {
+    if (window.socket) return window.socket.emit('admin:approve', { email });
+    const u = db.users.find(x => x.email === email);
+    if (u) { u.status = 'approved'; save(); renderAll(); renderSettings(); }
   }
 
-  function syncStageVoiceConnections() {
-    if (!activeAdminId || !state.partyOpen) return;
-    const activeMembers = state.users.filter(u => u.inParty && u.approved);
-    activeMembers.forEach(async (u) => {
-      const remoteId = `user_${sanitizeKey(u.email)}`;
-      const pc = getOrCreatePeerConnection(remoteId, 'stage');
-      if (!pc.localDescription && getAdminPeerId().localeCompare(remoteId) < 0) {
-        await createAndSendOffer(remoteId, pc, 'stage');
-      }
-    });
-  }
-
-  function startSignalListener() {
-    if (signalListenerStarted || !activeAdminId) return;
-    signalListenerStarted = true;
-    const myInboxRef = ref(db, `kora_rtc_signals/${sanitizeKey(getAdminPeerId())}`);
-
-    onValue(myInboxRef, async (snapshot) => {
-      const senders = snapshot.val();
-      if (!senders || typeof senders !== 'object') return;
-
-      for (const [senderKey, msgsObj] of Object.entries(senders)) {
-        if (!msgsObj || typeof msgsObj !== 'object') continue;
-        for (const [msgId, data] of Object.entries(msgsObj)) {
-          const uniqueKey = `${senderKey}_${msgId}`;
-          if (processedSignalIds.has(uniqueKey) || !data) continue;
-          processedSignalIds.add(uniqueKey);
-
-          const remoteId = data.from || senderKey;
-          const pc = getOrCreatePeerConnection(remoteId, data.mode || 'stage');
-
-          try {
-            if (data.type === 'offer' && data.sdp) {
-              await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-              await flushPendingCandidates(remoteId, pc);
-              if (!localStageStream) {
-                try {
-                  localStageStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-                  localStageStream.getAudioTracks().forEach(t => { t.enabled = adminStageMicOn; });
-                  if (adminStageMicOn) {
-                    localStageStream.getAudioTracks().forEach(track => {
-                      if (!pc.getSenders().some(s => s.track === track)) pc.addTrack(track, localStageStream);
-                    });
-                  }
-                } catch (_) {}
-              }
-              const answer = await pc.createAnswer();
-              await pc.setLocalDescription(answer);
-              await sendSignal(remoteId, {
-                type: 'answer',
-                mode: data.mode || 'stage',
-                sdp: pc.localDescription
-              });
-            } else if (data.type === 'answer' && data.sdp) {
-              if (pc.signalingState === 'have-local-offer') {
-                await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-                await flushPendingCandidates(remoteId, pc);
-              }
-            } else if (data.type === 'candidate' && data.candidate) {
-              if (pc.remoteDescription && pc.remoteDescription.type) {
-                await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
-              } else {
-                const arr = pendingCandidates.get(remoteId) || [];
-                arr.push(data.candidate);
-                pendingCandidates.set(remoteId, arr);
-              }
-            }
-          } catch (err) {
-            console.error('Signal error:', err);
-          }
-
-          remove(ref(db, `kora_rtc_signals/${sanitizeKey(getAdminPeerId())}/${senderKey}/${msgId}`)).catch(() => {});
-        }
-      }
-    });
-  }
-
-  window.toggleMaintenanceMode = function() {
-    const adm = getActiveAdmin();
-    if (!adm || !adm.isOwner) {
-      showToast('⛔ Maintenance መቆጣጠር የሚችለው Owner ብቻ ነው');
-      return;
-    }
-    state.maintenanceMode = !state.maintenanceMode;
-    saveState();
-    renderAll();
-    showToast(state.maintenanceMode
-      ? '🛠️ Maintenance ON — አባላት ጋር "Maintenance ላይ ነው" የሚል መልዕክት ይታያል'
-      : '🟢 System ON — አፑ ለአባላት ክፍት ሆኗል');
-  };
-
-  window.toggleAudioRecording = async function() {
-    const adm = getActiveAdmin();
-    if (!adm || (!adm.isOwner && !adm.perms.rec)) {
-      showToast('⛔ የመቅዳት (REC) ፈቃድ አልተሰጠዎትም');
-      return;
-    }
-
-    if (!state.isRecording) {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const audioCtx = new AudioCtx();
-        const dest = audioCtx.createMediaStreamDestination();
-        let hasAnyTrack = false;
-
-        try {
-          const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          const micSrc = audioCtx.createMediaStreamSource(micStream);
-          micSrc.connect(dest);
-          hasAnyTrack = true;
-        } catch (_) {}
-
-        document.querySelectorAll('#remote-audio-sink audio').forEach(el => {
-          if (el.srcObject) {
-            try {
-              const remSrc = audioCtx.createMediaStreamSource(el.srcObject);
-              remSrc.connect(dest);
-              hasAnyTrack = true;
-            } catch (_) {}
-          }
-        });
-
-        const recordStream = hasAnyTrack ? dest.stream : await navigator.mediaDevices.getUserMedia({ audio: true });
-        recordedChunks = [];
-        mediaRecorder = new MediaRecorder(recordStream);
-
-        mediaRecorder.ondataavailable = (ev) => {
-          if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
-        };
-
-        mediaRecorder.onstop = () => {
-          const blob = new Blob(recordedChunks, { type: 'audio/webm' });
-          triggerAutomaticDownload(blob);
-          recordStream.getTracks().forEach(t => t.stop());
-          audioCtx.close().catch(() => {});
-        };
-
-        mediaRecorder.start();
-        state.isRecording = true;
-        state.messages.push({ sender: 'System', text: '⏺️ አስተዳዳሪው ቀረጻ (Recording) ጀምሯል።', isSystem: true });
-        saveState();
-        renderAll();
-        showToast('⏺️ ድምጽ መቅዳት ተጀምሯል — ሲያቆሙ ቀጥታ Download ይሆናል');
-      } catch (err) {
-        state.isRecording = true;
-        saveState();
-        renderAll();
-        showToast('⏺️ ቀረጻ ተጀምሯል (ሲያቆሙ ፋይሉ ቀጥታ Download ይሆናል)');
-      }
-    } else {
-      stopAndDownloadRecording();
-    }
-  };
-
-  function stopAndDownloadRecording() {
-    state.isRecording = false;
-    saveState();
-    renderAll();
-
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-      mediaRecorder.stop();
-      mediaRecorder = null;
-    } else {
-      const wavBlob = createSilentWavBlob(2);
-      triggerAutomaticDownload(wavBlob, 'wav');
-    }
-    state.messages.push({ sender: 'System', text: '⏹️ ቀረጻው ተጠናቆ በመሳሪያው ላይ Download ሆኗል።', isSystem: true });
-    saveState();
-    renderChat();
-  }
-
-  function triggerAutomaticDownload(blob, ext = 'webm') {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    a.style.display = 'none';
-    a.href = url;
-    a.download = `Kora-Meeting-Rec-${stamp}.${ext}`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 500);
-    showToast('⬇️ ቀረጻው በቀጥታ ስልክዎ/ኮምፒውተርዎ ላይ Download ሆኗል!');
-  }
-
-  function createSilentWavBlob(seconds) {
-    const sampleRate = 8000;
-    const numSamples = sampleRate * seconds;
-    const buffer = new ArrayBuffer(44 + numSamples);
-    const view = new DataView(buffer);
-    const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
-    writeStr(0, 'RIFF'); view.setUint32(4, 36 + numSamples, true); writeStr(8, 'WAVE');
-    writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate, true);
-    view.setUint16(32, 1, true); view.setUint16(34, 8, true); writeStr(36, 'data');
-    view.setUint32(40, numSamples, true);
-    for (let i = 0; i < numSamples; i++) view.setUint8(44 + i, 128);
-    return new Blob([buffer], { type: 'audio/wav' });
-  }
-
-  window.togglePartyOpen = function() {
-    unlockAudioContextAndElements();
-    const adm = getActiveAdmin();
-    if (!adm || (!adm.isOwner && !adm.perms.party)) {
-      showToast('⛔ ፓርቲ የመክፈት/መዝጋት ፈቃድ የለዎትም');
-      return;
-    }
-    state.partyOpen = !state.partyOpen;
-    if (!state.partyOpen) {
-      state.users.forEach(u => {
-        u.inParty = false; u.seat = null; u.micOn = false; u.requestedStage = false;
+  function seatIn(name) {
+    if (window.socket) {
+      return window.socket.emit('admin:seatIn', { name }, (res) => {
+        if (res && !res.ok && res.error) alert(res.error);
       });
-      stopStageVoice();
-      state.messages.push({ sender: 'System', text: '🔒 ፓርቲው በአስተዳዳሪ ተዘግቷል።', isSystem: true });
-    } else {
-      state.messages.push({ sender: 'System', text: '🟢 ፓርቲው ተከፍቷል! አባላት Join ማለት ይችላሉ።', isSystem: true });
     }
-    saveState();
+    let seat = db.seats.find(s => !s.occupant && !s.locked);
+    if (!seat) seat = db.seats.find(s => !s.occupant);
+    if (!seat) return alert('ባዶ ወንበር የለም');
+    seat.occupant = name;
+    save();
     renderAll();
-    if (state.partyOpen) syncStageVoiceConnections();
-  };
-
-  window.changeSeatCount = function(delta) {
-    const adm = getActiveAdmin();
-    if (!adm || !adm.isOwner) return;
-    const next = state.totalSeats + delta;
-    if (next < 2 || next > 24) return;
-    if (delta < 0) {
-      state.users.forEach(u => { if (u.seat && u.seat > next) { u.seat = null; u.micOn = false; } });
-      state.lockedSeats = (state.lockedSeats || []).filter(s => s <= next);
-    }
-    state.totalSeats = next;
-    saveState();
-    renderAll();
-  };
-
-  function applyBackgroundImage() {
-    const bg = state.bgImage;
-    const clearBtn = document.getElementById('clear-bg-btn');
-    if (clearBtn) clearBtn.classList.toggle('hidden', !bg);
-
-    if (bg) {
-      document.body.style.backgroundImage = `linear-gradient(rgba(3, 5, 10, 0.72), rgba(3, 5, 10, 0.82)), url("${bg}")`;
-      document.body.style.backgroundSize = 'cover';
-      document.body.style.backgroundPosition = 'center center';
-      document.body.style.backgroundAttachment = 'fixed';
-      document.body.style.backgroundRepeat = 'no-repeat';
-    } else {
-      document.body.style.backgroundImage = '';
-    }
   }
 
-  window.handleAdminBgUpload = function(e) {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    if (file.size > 1.5 * 1024 * 1024) {
-      showToast('⚠️ ፎቶው ትልቅ ነው (ከ 1.5MB ያነሰ ፎቶ ይምረጡ)');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      state.bgImage = reader.result;
-      saveState();
-      applyBackgroundImage();
-      showToast('🖼️ ሙሉ Background ፎቶ በሁሉም ስልኮች ላይ ተቀይሯል!');
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  };
-
-  window.clearAdminBg = function() {
-    state.bgImage = null;
-    saveState();
-    applyBackgroundImage();
-    showToast('🗑️ Background ፎቶ ተወግዷል');
-  };
-
-  function renderAll() {
-    const adm = getActiveAdmin();
-    if (!adm) return;
-
-    document.getElementById('admin-display-name').textContent = adm.name;
-    document.getElementById('admin-role-pill').textContent = adm.isOwner ? 'OWNER' : 'ADMIN';
-    document.getElementById('role-crown-icon').textContent = adm.isOwner ? '👑' : '🛡️';
-    document.getElementById('owner-seat-controls').style.display = adm.isOwner ? 'flex' : 'none';
-
-    const spkBtn = document.getElementById('admin-speaker-btn');
-    if (audioOutputMode === 'speaker') spkBtn.textContent = '🔊 Speaker (Loud)';
-    else if (audioOutputMode === 'bluetooth') spkBtn.textContent = '🎧 Bluetooth';
-    else spkBtn.textContent = '🔈 Default';
-
-    const vBtn = document.getElementById('admin-voice-btn');
-    if (adminStageMicOn) {
-      vBtn.textContent = '🎙️ ድምጽ ክፍት';
-      vBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-emerald-600 text-white animate-pulse';
-    } else {
-      vBtn.textContent = '🔇 ድምጽ ዝግ';
-      vBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-sky-950 border border-sky-600/50 text-sky-300';
-    }
-
-    const pBtn = document.getElementById('party-toggle-btn');
-    if (state.partyOpen) {
-      pBtn.textContent = '🟢 ፓርቲ ክፍት (ዝጋ)';
-      pBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-emerald-600/25 border border-emerald-500/50 text-emerald-300 transition';
-    } else {
-      pBtn.textContent = '🔒 ፓርቲ ክፈት';
-      pBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-rose-600/20 border border-rose-500/50 text-rose-300 transition';
-    }
-
-    const rBtn = document.getElementById('rec-toggle-btn');
-    if (state.isRecording) {
-      rBtn.textContent = '⏹️ REC አቁም';
-      rBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-rose-600 text-white animate-pulse';
-    } else {
-      rBtn.textContent = '⏺️ REC';
-      rBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-zinc-800 border border-zinc-700 text-zinc-300';
-    }
-
-    const mBtn = document.getElementById('maint-toggle-btn');
-    mBtn.style.display = adm.isOwner ? 'inline-block' : 'none';
-    if (state.maintenanceMode) {
-      mBtn.textContent = '🛠️ Maintenance (OFF)';
-      mBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-amber-500 text-black';
-    } else {
-      mBtn.textContent = '🟢 App ON';
-      mBtn.className = 'px-2.5 py-1.5 rounded-full font-bold bg-emerald-950/60 border border-emerald-500/40 text-emerald-300';
-    }
-
-    document.getElementById('total-stage-count').textContent = state.totalSeats;
-
-    const pendingCount = state.users.filter(u => !u.approved).length;
-    const pb = document.getElementById('pending-badge');
-    if (pendingCount > 0) { pb.textContent = pendingCount; pb.classList.remove('hidden'); }
-    else pb.classList.add('hidden');
-
-    applyBackgroundImage();
+  function seatCtrl(id, type) {
+    if (window.socket) return window.socket.emit('admin:seatCtrl', { seatId: id, type });
+    const s = db.seats.find(x => x.id === id);
+    if (!s) return;
+    if (type === 'lock') s.locked = !s.locked;
+    if (type === 'mute') s.muted = !s.muted;
+    if (type === 'remove') { s.occupant = null; }
+    save();
     renderSeats();
-    renderStageRequests();
-    renderVerticalMembers();
-    renderChat();
+  }
+
+  async function toggleRecord() {
+    const btn = document.getElementById('recBtn');
+    if (!recording) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        chunks = [];
+        mediaRecorder.ondataavailable = e => chunks.push(e.data);
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(chunks, { type: 'audio/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `KORA-Recording-${Date.now()}.webm`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          stream.getTracks().forEach(t => t.stop());
+        };
+        mediaRecorder.start();
+        recording = true;
+        btn.innerHTML = '<span class="rec-dot"></span> Stop Rec';
+      } catch { alert('ማይክሮፎን ፈቃድ ያስፈልጋል'); }
+    } else {
+      mediaRecorder.stop();
+      recording = false;
+      btn.textContent = '⏺ Record';
+    }
+  }
+
+  function addEmoji() { const i = document.getElementById('msgInput'); i.value += ' 👏😊🔥'; i.focus(); }
+
+  function sendAdminMsg() {
+    const i = document.getElementById('msgInput');
+    const t = i.value.trim();
+    if (!t) return;
+    i.value = '';
+    if (window.socket) {
+      return window.socket.emit('user:note', { email: 'admin@kora.local', name: 'Admin', text: t });
+    }
+    let adminItem = db.users.find(x => x.email === 'admin@kora.local');
+    if (!adminItem) {
+      adminItem = { name: 'Admin', email: 'admin@kora.local', pass: '', status: 'approved', note: '', lastMsgAt: 0 };
+      db.users.unshift(adminItem);
+    }
+    adminItem.note = t;
+    adminItem.lastMsgAt = Date.now();
+    save();
+    renderNameList();
+  }
+
+  let activeSeatId = null;
+
+  function openSeatMenu(id) {
+    activeSeatId = id;
+    const s = db.seats.find(x => x.id === id);
+    if (!s) return;
+    document.getElementById('seatModalTitle').textContent = `ወንበር ${s.id}`;
+    document.getElementById('seatModalSub').textContent = s.occupant ? `የተቀመጠው፦ ${s.occupant}` : 'ባዶ ወንበር';
+    document.getElementById('seatMenuBtns').innerHTML = `
+      <button class="${s.locked ? 'success' : 'warning'}" onclick="seatCtrl(${s.id},'lock'); openSeatMenu(${s.id});">
+        ${s.locked ? '🔓 Unlock (ክፈት)' : '🔒 Lock (ዝጋ)'}
+      </button>
+      <button class="secondary" onclick="seatCtrl(${s.id},'mute'); openSeatMenu(${s.id});">
+        ${s.muted ? '🔊 Unmute (ድምጽ ክፈት)' : '🔇 Mute (ድምጽ ዝጋ)'}
+      </button>
+      ${s.occupant ? `<button class="danger" onclick="seatCtrl(${s.id},'remove'); closeSeatMenu();">✖ Remove (አስወጣ)</button>` : ''}
+    `;
+    document.getElementById('seatModal').classList.remove('hidden');
+  }
+
+  function closeSeatMenu() {
+    activeSeatId = null;
+    document.getElementById('seatModal').classList.add('hidden');
   }
 
   function renderSeats() {
-    const grid = document.getElementById('admin-seats-grid');
-    grid.innerHTML = '';
-    let onStage = 0;
-
-    for (let s = 1; s <= state.totalSeats; s++) {
-      const occ = state.users.find(u => u.inParty && u.seat === s);
-      if (occ) onStage++;
-      const cell = document.createElement('div');
-      cell.className = 'flex flex-col items-center cursor-pointer';
-      if (occ) {
-        cell.onclick = () => openSpeakerModal(occ);
-        cell.innerHTML = `
-          <div class="relative w-10 h-10 rounded-full bg-sky-900 border-2 border-sky-400 flex items-center justify-center font-bold text-xs text-white ${occ.micOn ? 'speaking-ring' : ''}">
-            ${occ.name.charAt(0)}
-            <span class="absolute -bottom-1 -right-1 text-[10px] bg-[#080d1a] rounded-full px-0.5">${occ.micOn ? '🎙️' : '🔇'}</span>
-          </div>
-          <span class="text-[10px] text-zinc-200 truncate max-w-[48px] mt-1">${occ.name.split(' ')[0]}</span>
-        `;
-      } else {
-        const isLocked = (state.lockedSeats || []).includes(s);
-        cell.onclick = () => toggleSeatLock(s);
-        cell.title = isLocked ? `ወንበር #${s} ተቆልፏል (ለመክፈት ይንኩ)` : `ወንበር #${s} ክፍት ነው (ለመቆለፍ ይንኩ)`;
-        cell.innerHTML = isLocked ? `
-          <div class="w-10 h-10 rounded-full bg-rose-950/70 border border-rose-500/60 flex items-center justify-center text-rose-400 text-xs shadow-inner">🔒</div>
-          <span class="text-[10px] text-rose-400 font-bold mt-1">${s}</span>
-        ` : `
-          <div class="w-10 h-10 rounded-full bg-sky-950/50 border border-sky-800/50 hover:border-sky-400 flex items-center justify-center text-sky-400/70 text-xs transition">🪑</div>
-          <span class="text-[10px] text-zinc-500 mt-1">${s}</span>
-        `;
-      }
-      grid.appendChild(cell);
-    }
-    document.getElementById('on-stage-count').textContent = onStage;
-  }
-
-  function renderStageRequests() {
-    const requesters = state.users.filter(u => u.inParty && u.requestedStage && !u.seat);
-    const box = document.getElementById('stage-requests-box');
-    const list = document.getElementById('stage-requests-list');
-    document.getElementById('req-count-pill').textContent = requesters.length;
-
-    if (requesters.length === 0) { box.classList.add('hidden'); return; }
-    box.classList.remove('hidden');
-    list.innerHTML = requesters.map(u => `
-      <div class="flex items-center justify-between bg-[#080d1a] px-2.5 py-1.5 rounded-xl border border-amber-500/40 text-xs">
-        <div>
-          <p class="font-bold text-white">${u.name}</p>
-          <span class="text-[10px] text-amber-300">ወደ መድረክ መግባት ይፈልጋል</span>
-        </div>
-        <div class="flex gap-1.5">
-          <button onclick="approveStageRequest('${u.email}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px]">✓ ፍቀድ</button>
-          <button onclick="declineStageRequest('${u.email}')" class="px-2.5 py-1 rounded-lg bg-rose-600/30 text-rose-300 text-[11px]">✕</button>
-        </div>
-      </div>
-    `).join('');
-  }
-
-  function canManageStage() {
-    const adm = getActiveAdmin();
-    return adm && (adm.isOwner || adm.perms.stage);
-  }
-
-  window.toggleSeatLock = function(seatNum) {
-    if (!canManageStage()) { showToast('⛔ የወንበር ቁጥጥር ፈቃድ የለዎትም'); return; }
-    if (!state.lockedSeats) state.lockedSeats = [];
-    const idx = state.lockedSeats.indexOf(seatNum);
-    if (idx > -1) {
-      state.lockedSeats.splice(idx, 1);
-      showToast(`🔓 ወንበር #${seatNum} ተከፍቷል (Unlocked)`);
-    } else {
-      state.lockedSeats.push(seatNum);
-      showToast(`🔒 ወንበር #${seatNum} ተቆልፏል (Locked)`);
-    }
-    saveState();
-    renderAll();
-  };
-
-  window.toggleAllSeatsLock = function(lockAll) {
-    if (!canManageStage()) { showToast('⛔ ፈቃድ የለዎትም'); return; }
-    if (lockAll) {
-      const occupied = state.users.filter(u => u.inParty && u.seat).map(u => u.seat);
-      state.lockedSeats = [];
-      for (let s = 1; s <= state.totalSeats; s++) {
-        if (!occupied.includes(s)) state.lockedSeats.push(s);
-      }
-      showToast('🔒 ክፍት ወንበሮች በሙሉ ተቆልፈዋል');
-    } else {
-      state.lockedSeats = [];
-      showToast('🔓 ሁሉም ወንበሮች ተከፍተዋል');
-    }
-    saveState();
-    renderAll();
-  };
-
-  window.approveStageRequest = function(email) {
-    if (!canManageStage()) { showToast('⛔ የወንበር ቁጥጥር ፈቃድ የለዎትም'); return; }
-    const locked = state.lockedSeats || [];
-    let emptySeat = null;
-    for (let s = 1; s <= state.totalSeats; s++) {
-      if (!locked.includes(s) && !state.users.some(u => u.inParty && u.seat === s)) { emptySeat = s; break; }
-    }
-    if (!emptySeat) { showToast('ክፍት (ያልተቆለፈ) ወንበር የለም!'); return; }
-    const u = state.users.find(x => x.email === email);
-    if (u) {
-      u.seat = emptySeat; u.micOn = true; u.requestedStage = false;
-      state.messages.push({ sender: 'System', text: `🪑 ${u.name} ወደ ወንበር #${emptySeat} ገብቷል።`, isSystem: true });
-      saveState(); renderAll();
-    }
-  };
-
-  window.declineStageRequest = function(email) {
-    const u = state.users.find(x => x.email === email);
-    if (u) { u.requestedStage = false; saveState(); renderAll(); }
-  };
-
-  function renderVerticalMembers() {
-    const list = document.getElementById('vertical-members-list');
-    const inParty = state.users.filter(u => u.inParty);
-    document.getElementById('party-members-count').textContent = `${inParty.length} አባላት`;
-
-    inParty.sort((a, b) => (b.requestedStage ? 1 : 0) - (a.requestedStage ? 1 : 0));
-
-    if (inParty.length === 0) {
-      list.innerHTML = '<p class="text-[11px] text-zinc-500 text-center py-2">እስካሁን ወደ ፓርቲው የገባ አባል የለም።</p>';
-      return;
-    }
-
-    list.innerHTML = inParty.map((u, idx) => `
-      <div class="flex items-center justify-between bg-[#080d1a] px-3 py-2 rounded-xl border border-sky-900/40 text-xs">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="text-[10px] text-zinc-500 w-4">${idx + 1}.</span>
-          <div class="w-7 h-7 rounded-full bg-sky-900 flex items-center justify-center font-bold text-white shrink-0">${u.name.charAt(0)}</div>
-          <div class="truncate">
-            <p class="font-bold text-white truncate">${u.name}</p>
-            <span class="text-[10px] text-zinc-400">${u.seat ? `ወንበር #${u.seat} (${u.micOn ? '🎙️' : '🔇'})` : u.requestedStage ? '🙋 ወንበር ጠይቋል' : 'አድማጭ'}</span>
-          </div>
-        </div>
-        <div class="flex items-center gap-1 shrink-0">
-          ${u.seat ? `
-            <button onclick="toggleUserMic('${u.email}')" class="px-2 py-1 rounded bg-sky-950 text-sky-300 text-[10px]">${u.micOn ? 'Mute' : 'Unmute'}</button>
-            <button onclick="kickFromSeat('${u.email}')" class="px-2 py-1 rounded bg-amber-600/20 text-amber-300 text-[10px]">አውርድ</button>
-          ` : `
-            <button onclick="approveStageRequest('${u.email}')" class="px-2 py-1 rounded bg-sky-600/30 text-sky-300 text-[10px]">ወንበር ስጥ</button>
-          `}
-          <button onclick="removeFromParty('${u.email}')" class="px-2 py-1 rounded bg-rose-600/20 text-rose-300 text-[10px]">Remove</button>
-        </div>
-      </div>
-    `).join('');
-  }
-
-  function openSpeakerModal(u) {
-    document.getElementById('speaker-modal-title').textContent = `${u.name} (ወንበር #${u.seat})`;
-    document.getElementById('speaker-modal-actions').innerHTML = `
-      <button onclick="toggleUserMic('${u.email}'); closeSpeakerModal();" class="w-full py-2 rounded-xl bg-sky-600 text-white font-bold">
-        ${u.micOn ? '🔇 ድምጽ ዝጋ (Mute)' : '🎙️ ድምጽ ክፈት (Unmute)'}
-      </button>
-      <button onclick="kickFromSeat('${u.email}'); closeSpeakerModal();" class="w-full py-2 rounded-xl bg-amber-600/30 text-amber-300 font-bold">
-        ⬇️ ከወንበር አስወጣ
-      </button>
-      <button onclick="kickAndLockSeat('${u.email}', ${u.seat}); closeSpeakerModal();" class="w-full py-2 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-300 font-bold">
-        🔒 አስወጣና ወንበር #${u.seat} ቆልፍ
-      </button>
-      <button onclick="removeFromParty('${u.email}'); closeSpeakerModal();" class="w-full py-2 rounded-xl bg-rose-600/30 text-rose-300 font-bold">
-        🚫 ከፓርቲው Remove አድርግ
-      </button>
-    `;
-    document.getElementById('speaker-modal').classList.remove('hidden');
-  }
-  window.closeSpeakerModal = function() { document.getElementById('speaker-modal').classList.add('hidden'); };
-
-  window.toggleUserMic = function(email) {
-    if (!canManageStage()) { showToast('⛔ ፈቃድ የለዎትም'); return; }
-    const u = state.users.find(x => x.email === email);
-    if (u) { u.micOn = !u.micOn; saveState(); renderAll(); }
-  };
-
-  window.kickAndLockSeat = function(email, seatNum) {
-    if (!canManageStage()) { showToast('⛔ ፈቃድ የለዎትም'); return; }
-    kickFromSeat(email);
-    if (!state.lockedSeats) state.lockedSeats = [];
-    if (!state.lockedSeats.includes(seatNum)) state.lockedSeats.push(seatNum);
-    saveState(); renderAll();
-    showToast(`🔒 ወንበር #${seatNum} ተቆልፏል`);
-  };
-
-  window.kickFromSeat = function(email) {
-    if (!canManageStage()) { showToast('⛔ ፈቃድ የለዎትም'); return; }
-    const u = state.users.find(x => x.email === email);
-    if (u) { u.seat = null; u.micOn = false; u.requestedStage = false; saveState(); renderAll(); }
-  };
-
-  window.removeFromParty = function(email) {
-    if (!canManageStage()) { showToast('⛔ ፈቃድ የለዎትም'); return; }
-    const u = state.users.find(x => x.email === email);
-    if (u) {
-      u.inParty = false; u.seat = null; u.micOn = false; u.requestedStage = false;
-      state.messages.push({ sender: 'System', text: `🚫 ${u.name} ከፓርቲው ተወግዷል።`, isSystem: true });
-      saveState(); renderAll();
-    }
-  };
-
-  window.openSettingsModal = function() {
-    const adm = getActiveAdmin();
-    document.getElementById('owner-add-admin-box').style.display = adm.isOwner ? 'block' : 'none';
-    document.getElementById('owner-pin-change-box').style.display = adm.isOwner ? 'block' : 'none';
-    document.getElementById('member-approval-section').style.display = (adm.isOwner || adm.perms.approve) ? 'block' : 'none';
-
-    renderPinAdminsList();
-    renderApprovalQueue();
-    document.getElementById('settings-modal').classList.remove('hidden');
-  };
-  window.closeSettingsModal = function() { document.getElementById('settings-modal').classList.add('hidden'); };
-
-  window.addNewPinAdmin = function() {
-    const adm = getActiveAdmin();
-    if (!adm || !adm.isOwner) return;
-    const name = document.getElementById('new-admin-name').value.trim();
-    const pin = document.getElementById('new-admin-pin').value.trim();
-    if (!name || pin.length < 4) {
-      showToast('የ Admin ስም እና ቢያንስ 4 አሃዝ PIN ያስገቡ');
-      return;
-    }
-    if (state.admins.some(a => a.pin === pin)) {
-      showToast('ይህ PIN ቀድሞ ተይዟል፤ ሌላ PIN ይምረጡ');
-      return;
-    }
-    state.admins.push({
-      id: 'ADM-' + Date.now().toString().slice(-4),
-      name,
-      pin,
-      isOwner: false,
-      perms: {
-        party: document.getElementById('perm-party').checked,
-        stage: document.getElementById('perm-stage').checked,
-        approve: document.getElementById('perm-approve').checked,
-        rec: document.getElementById('perm-rec').checked
-      }
-    });
-    document.getElementById('new-admin-name').value = '';
-    document.getElementById('new-admin-pin').value = '';
-    saveState();
-    renderPinAdminsList();
-    showToast(`🛡️ ${name} በ PIN (${pin}) ተፈጥሯል!`);
-  };
-
-  window.removePinAdmin = function(id) {
-    state.admins = state.admins.filter(a => a.id !== id || a.isOwner);
-    saveState();
-    renderPinAdminsList();
-  };
-
-  function renderPinAdminsList() {
-    const box = document.getElementById('pin-admins-list');
-    const subAdmins = state.admins.filter(a => !a.isOwner);
-    if (subAdmins.length === 0) {
-      box.innerHTML = '<p class="text-[10px] text-zinc-500 italic">እስካሁን የተጨመረ ረዳት Admin የለም።</p>';
-      return;
-    }
-    box.innerHTML = subAdmins.map(a => {
-      const jobs = [
-        a.perms?.party ? 'ፓርቲ' : '',
-        a.perms?.stage ? 'መድረክ/Mute' : '',
-        a.perms?.approve ? 'Approve' : '',
-        a.perms?.rec ? 'REC' : ''
-      ].filter(Boolean).join(' • ');
+    document.getElementById('seatsGrid').innerHTML = db.seats.map(s => {
+      const cls = `seat-slot ${s.occupant ? 'occupied' : ''} ${s.locked ? 'locked' : ''}`;
+      const icon = s.locked ? '🔒' : (s.occupant ? (s.muted ? '🔇' : '🎙️') : '○');
       return `
-        <div class="flex items-center justify-between bg-[#0d162b] px-2.5 py-2 rounded-lg border border-sky-900/50">
-          <div>
-            <p class="font-bold text-white">🛡️ ${a.name} <span class="text-amber-300 ml-1">[PIN: ${a.pin}]</span></p>
-            <span class="text-[10px] text-sky-400">${jobs || 'ምንም ተግባር አልተሰጠውም'}</span>
+        <div class="${cls}" onclick="openSeatMenu(${s.id})">
+          <div class="seat-ring">
+            ${s.occupant ? s.occupant.slice(0,2) : '0'}
+            <span class="seat-icon">${icon}</span>
           </div>
-          <button onclick="removePinAdmin('${a.id}')" class="w-6 h-6 rounded-full bg-rose-600/20 text-rose-400 font-bold flex items-center justify-center">✕</button>
-        </div>
-      `;
+          <div class="seat-label">${s.occupant || 'ወንበር ' + s.id}</div>
+        </div>`;
     }).join('');
   }
 
-  window.updateOwnerPin = function() {
-    const newPin = document.getElementById('update-owner-pin-input').value.trim();
-    if (newPin.length < 4) { showToast('ቢያንስ 4 አሃዝ PIN ያስገቡ'); return; }
-    const owner = state.admins.find(a => a.isOwner);
-    if (owner) {
-      owner.pin = newPin;
-      saveState();
-      document.getElementById('update-owner-pin-input').value = '';
-      showToast(`✅ የ Owner PIN ወደ ${newPin} ተቀይሯል`);
-    }
-  };
-
-  function renderApprovalQueue() {
-    const box = document.getElementById('approval-queue-list');
-    if (state.users.length === 0) {
-      box.innerHTML = '<p class="text-zinc-500 italic">እስካሁን የተመዘገበ አባል የለም።</p>';
-      return;
-    }
-    box.innerHTML = state.users.map(u => `
-      <div class="flex items-center justify-between bg-[#0d162b] p-2 rounded-lg">
-        <div class="truncate pr-2">
-          <p class="font-bold text-white truncate">${u.name}</p>
-          <span class="text-[10px] text-zinc-400">${u.email}</span>
+  function renderNameList() {
+    const approved = db.users.filter(u => u.status === 'approved');
+    const sorted = [...approved].sort((a, b) => (b.lastMsgAt || 0) - (a.lastMsgAt || 0));
+    document.getElementById('activeCount').textContent = approved.length;
+    document.getElementById('nameList').innerHTML = sorted.map(u => `
+      <div class="list-row">
+        <div>
+          <div>👤 <strong>${u.name}</strong></div>
+          ${u.note ? `<div class="msg-line">${u.note}</div>` : ''}
         </div>
-        <button onclick="toggleMemberApproval('${u.email}')" class="px-2.5 py-1 rounded-lg font-bold text-[10px] ${u.approved ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40' : 'bg-amber-500 text-black'}">
-          ${u.approved ? '✓ Approved' : 'Approve አድርግ'}
-        </button>
+        <button class="success sm" onclick="seatIn('${u.name}')">ግባ</button>
       </div>
     `).join('');
   }
 
-  window.toggleMemberApproval = function(email) {
-    const u = state.users.find(x => x.email === email);
-    if (u) {
-      u.approved = !u.approved;
-      if (!u.approved) { u.inParty = false; u.seat = null; u.micOn = false; }
-      saveState(); renderApprovalQueue(); renderAll();
-    }
-  };
+  function renderSettings() {
+    const mBtn = document.getElementById('maintBtn');
+    mBtn.textContent = db.maintenance ? 'OFF (Maintenance)' : 'ON (Active)';
+    mBtn.className = db.maintenance ? 'danger' : 'success';
 
-  function renderChat() {
-    const feed = document.getElementById('admin-chat-feed');
-    feed.innerHTML = state.messages.map(m => m.isSystem
-      ? `<div class="text-center text-[10px] text-sky-300 bg-sky-950/50 rounded-full py-0.5 px-2">${m.text}</div>`
-      : `<div class="bg-[#080d1a] px-2.5 py-1.5 rounded-xl text-xs"><strong class="text-amber-400">${m.sender}:</strong> ${m.text}</div>`
-    ).join('');
-    feed.scrollTop = feed.scrollHeight;
+    const pend = db.users.filter(u => u.status === 'pending');
+    document.getElementById('pendingList').innerHTML = pend.length ? pend.map(u => `
+      <div class="list-row"><span>${u.name} (${u.email})</span><button class="success sm" onclick="approveUser('${u.email}')">Approve</button></div>
+    `).join('') : '<div style="font-size:12px;color:var(--muted);">Pending አባል የለም</div>';
   }
 
-  window.sendAdminChat = function(e) {
-    e.preventDefault();
-    const inp = document.getElementById('admin-chat-input');
-    const text = inp.value.trim();
-    if (!text) return;
-    const adm = getActiveAdmin();
-    state.messages.push({ sender: adm.name, text, isSystem: false });
-    inp.value = '';
-    saveState(); renderChat();
-  };
+  function openSettings() { renderSettings(); document.getElementById('settingsModal').classList.remove('hidden'); }
+  function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
+
+  function renderAll() {
+    applyBg();
+    const pBtn = document.getElementById('partyBtn');
+    pBtn.textContent = db.partyOpen ? 'ፓርቲ ዝጋ' : 'ፓርቲ ክፈት';
+    pBtn.className = db.partyOpen ? 'danger' : 'success';
+    document.getElementById('partyStatusText').textContent = db.partyOpen ? 'ፓርቲ ክፍት ነው' : 'ፓርቲ ተዘግቷል';
+    renderSeats();
+    renderNameList();
+  }
+  applyBg();
+</script>
+<script>
+  // --- Live Backend (Socket.io) + WebRTC Voice Bridge ---
+  window.socket = window.KORA_BACKEND_URL ? io(window.KORA_BACKEND_URL, { transports: ['websocket', 'polling'] }) : null;
+  const socket = window.socket;
+  let localAudioStream = null;
+  const peerConnections = {};
+
+  function bindSocket() {
+    if (!socket) return;
+    socket.on('state:sync', (serverState) => {
+      db = {
+        ...db,
+        maintenance: serverState.maintenance,
+        partyOpen: serverState.partyOpen,
+        bg: serverState.bg,
+        users: serverState.users,
+        seats: serverState.seats
+      };
+      save();
+      if (!document.getElementById('adminApp').classList.contains('hidden')) {
+        renderAll();
+      }
+    });
+  }
+
+  async function ensureMic() {
+    if (localAudioStream) return localAudioStream;
+    localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    return localAudioStream;
+  }
+
+  function createPeerConnection(peerId) {
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+    });
+    if (localAudioStream) {
+      localAudioStream.getTracks().forEach(track => pc.addTrack(track, localAudioStream));
+    }
+    pc.onicecandidate = (event) => {
+      if (event.candidate && socket) {
+        socket.emit('webrtc:iceCandidate', { to: peerId, candidate: event.candidate });
+      }
+    };
+    pc.ontrack = (event) => {
+      const audio = document.createElement('audio');
+      audio.srcObject = event.streams[0];
+      audio.autoplay = true;
+      audio.playsInline = true;
+      document.body.appendChild(audio);
+    };
+    peerConnections[peerId] = pc;
+    return pc;
+  }
+
+  if (socket) {
+    bindSocket();
+    socket.on('webrtc:peerJoined', async ({ peerId }) => {
+      await ensureMic().catch(() => null);
+      const pc = createPeerConnection(peerId);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit('webrtc:offer', { to: peerId, offer, seatId: 0, userName: 'Admin' });
+    });
+    socket.on('webrtc:offer', async ({ from, offer }) => {
+      await ensureMic().catch(() => null);
+      const pc = createPeerConnection(from);
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit('webrtc:answer', { to: from, answer });
+    });
+    socket.on('webrtc:answer', async ({ from, answer }) => {
+      const pc = peerConnections[from];
+      if (pc) await pc.setRemoteDescription(new RTCSessionDescription(answer));
+    });
+    socket.on('webrtc:iceCandidate', async ({ from, candidate }) => {
+      const pc = peerConnections[from];
+      if (pc && candidate) await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => null);
+    });
+    socket.on('webrtc:peerLeft', ({ peerId }) => {
+      if (peerConnections[peerId]) {
+        peerConnections[peerId].close();
+        delete peerConnections[peerId];
+      }
+    });
+  }
 </script>
 </body>
 </html>

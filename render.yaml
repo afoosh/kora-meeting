@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: kora-meeting-backend
+    runtime: node
+    rootDir: kora-backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
