@@ -57,7 +57,6 @@
   .panel { padding: 10px; }
   .panel-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 13px; font-weight: 700; }
 
-  /* Strictly 6 columns across x 3 rows down fitting cleanly on screen */
   .seats-grid {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -119,14 +118,11 @@
   @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
 </style>
 <script>
-  // Set your Render backend URL here, e.g. https://kora-meeting-backend.onrender.com
-  window.KORA_BACKEND_URL = window.KORA_BACKEND_URL || '';
+  window.KORA_BACKEND_URL = 'https://kora-meeting.onrender.com';
 </script>
 <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
-
 </head>
 <body>
-
   <div id="adminLoginScreen" class="auth-wrap">
     <div class="auth-card glass">
       <div class="logo-badge"><div class="logo-dot">K</div> KORA Admin</div>
@@ -187,7 +183,6 @@
         <h3 style="margin:0;">Admin Settings</h3>
         <button class="secondary sm" onclick="closeSettings()">X</button>
       </div>
-
       <div class="modal-section">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
           <div>
@@ -197,7 +192,6 @@
           <button id="maintBtn" onclick="toggleMaint()">ON</button>
         </div>
       </div>
-
       <div class="modal-section">
         <strong>የፓርቲ Background (አንተ ብቻ)</strong>
         <select id="bgSelect" style="margin-top:8px;" onchange="setBg(this.value)">
@@ -207,7 +201,6 @@
           <option value="emerald">Emerald Night</option>
         </select>
       </div>
-
       <div class="modal-section">
         <strong>አዲስ አድሚን PIN ጨምር</strong>
         <div style="display:flex;gap:8px;margin-top:8px;">
@@ -215,7 +208,6 @@
           <button onclick="addPin()">ጨምር</button>
         </div>
       </div>
-
       <div class="modal-section">
         <strong>Pending አባላት (Approve)</strong>
         <div id="pendingList" class="list-box" style="margin-top:8px;"></div>
@@ -223,7 +215,6 @@
     </div>
   </div>
 
-  <!-- Seat Action Modal (opens when Admin taps any seat) -->
   <div id="seatModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeSeatMenu()">
     <div class="modal glass" style="max-width:340px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -305,7 +296,6 @@
     if (window.socket) return window.socket.emit('admin:setBg', { bg: v });
     db.bg = v; save(); applyBg();
   }
-
   function addPin() {
     const p = document.getElementById('newPin').value.trim();
     if (!p) return;
@@ -317,27 +307,11 @@
     }
     if (!db.adminPins.includes(p)) { db.adminPins.push(p); save(); document.getElementById('newPin').value = ''; alert('PIN ተጨምሯል'); }
   }
-
   function approveUser(email) {
     if (window.socket) return window.socket.emit('admin:approve', { email });
     const u = db.users.find(x => x.email === email);
     if (u) { u.status = 'approved'; save(); renderAll(); renderSettings(); }
   }
-
-  function seatIn(name) {
-    if (window.socket) {
-      return window.socket.emit('admin:seatIn', { name }, (res) => {
-        if (res && !res.ok && res.error) alert(res.error);
-      });
-    }
-    let seat = db.seats.find(s => !s.occupant && !s.locked);
-    if (!seat) seat = db.seats.find(s => !s.occupant);
-    if (!seat) return alert('ባዶ ወንበር የለም');
-    seat.occupant = name;
-    save();
-    renderAll();
-  }
-
   function seatCtrl(id, type) {
     if (window.socket) return window.socket.emit('admin:seatCtrl', { seatId: id, type });
     const s = db.seats.find(x => x.id === id);
@@ -348,7 +322,6 @@
     save();
     renderSeats();
   }
-
   async function toggleRecord() {
     const btn = document.getElementById('recBtn');
     if (!recording) {
@@ -379,9 +352,7 @@
       btn.textContent = '⏺ Record';
     }
   }
-
   function addEmoji() { const i = document.getElementById('msgInput'); i.value += ' 👏😊🔥'; i.focus(); }
-
   function sendAdminMsg() {
     const i = document.getElementById('msgInput');
     const t = i.value.trim();
@@ -400,9 +371,7 @@
     save();
     renderNameList();
   }
-
   let activeSeatId = null;
-
   function openSeatMenu(id) {
     activeSeatId = id;
     const s = db.seats.find(x => x.id === id);
@@ -420,12 +389,7 @@
     `;
     document.getElementById('seatModal').classList.remove('hidden');
   }
-
-  function closeSeatMenu() {
-    activeSeatId = null;
-    document.getElementById('seatModal').classList.add('hidden');
-  }
-
+  function closeSeatMenu() { activeSeatId = null; document.getElementById('seatModal').classList.add('hidden'); }
   function renderSeats() {
     document.getElementById('seatsGrid').innerHTML = db.seats.map(s => {
       const cls = `seat-slot ${s.occupant ? 'occupied' : ''} ${s.locked ? 'locked' : ''}`;
@@ -440,7 +404,6 @@
         </div>`;
     }).join('');
   }
-
   function renderNameList() {
     const approved = db.users.filter(u => u.status === 'approved');
     const sorted = [...approved].sort((a, b) => (b.lastMsgAt || 0) - (a.lastMsgAt || 0));
@@ -455,21 +418,17 @@
       </div>
     `).join('');
   }
-
   function renderSettings() {
     const mBtn = document.getElementById('maintBtn');
     mBtn.textContent = db.maintenance ? 'OFF (Maintenance)' : 'ON (Active)';
     mBtn.className = db.maintenance ? 'danger' : 'success';
-
     const pend = db.users.filter(u => u.status === 'pending');
     document.getElementById('pendingList').innerHTML = pend.length ? pend.map(u => `
       <div class="list-row"><span>${u.name} (${u.email})</span><button class="success sm" onclick="approveUser('${u.email}')">Approve</button></div>
     `).join('') : '<div style="font-size:12px;color:var(--muted);">Pending አባል የለም</div>';
   }
-
   function openSettings() { renderSettings(); document.getElementById('settingsModal').classList.remove('hidden'); }
   function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
-
   function renderAll() {
     applyBg();
     const pBtn = document.getElementById('partyBtn');
@@ -482,7 +441,6 @@
   applyBg();
 </script>
 <script>
-  // --- Live Backend (Socket.io) + WebRTC Voice Bridge ---
   window.socket = window.KORA_BACKEND_URL ? io(window.KORA_BACKEND_URL, { transports: ['websocket', 'polling'] }) : null;
   const socket = window.socket;
   let localAudioStream = null;
@@ -513,9 +471,7 @@
   }
 
   function createPeerConnection(peerId) {
-    const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-    });
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
     if (localAudioStream) {
       localAudioStream.getTracks().forEach(track => pc.addTrack(track, localAudioStream));
     }
